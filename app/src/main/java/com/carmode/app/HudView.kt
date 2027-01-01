@@ -73,8 +73,8 @@ class HudView(c: Context) : View(c) {
         val hmW = p.measureText(hm)
         text(canvas, ampmFmt.format(date), w * 0.04f + hmW + u * 0.02f, u * 0.17f, u * 0.055f, main, bold, Paint.Align.LEFT)
 
-        // ── 주행거리: ODO → DAY → NOW 4초마다 바뀜
-        val mode = ((now / 4000) % 3).toInt()
+        // ── 주행거리: 누를 때마다 ODO → DAY → NOW
+        val mode = Prefs.int(context, "trip_mode", 0).coerceIn(0, 2)
         val km = when (mode) { 0 -> DriveState.odoKm; 1 -> DriveState.dayKm; else -> DriveState.nowKm }
         val label = when (mode) { 0 -> "ODO"; 1 -> "DAY"; else -> "NOW" }
         val kmText = if (km >= 1000) String.format(Locale.US, "%.0f", km) else String.format(Locale.US, "%.1f", km)
@@ -169,6 +169,16 @@ class HudView(c: Context) : View(c) {
             val msg = if (DriveState.laneWarnSide < 0) "◀ 차선 이탈" else "차선 이탈 ▶"
             text(canvas, msg, w * 0.5f, h * 0.27f, u * 0.10f, red, bold, Paint.Align.CENTER)
         }
+    }
+
+    /** 주행거리 표시 부분(오른쪽 위)을 눌렀는지 */
+    fun isTripArea(x: Float, y: Float) =
+        x > width * 0.40f && x < width * 0.80f && y < height * 0.24f
+
+    /** ODO → DAY → NOW 순서로 바꿈 */
+    fun nextTripMode() {
+        Prefs.putInt(context, "trip_mode", (Prefs.int(context, "trip_mode", 0) + 1) % 3)
+        invalidate()
     }
 
     /** 폰이 보낸(또는 태블릿이 받은) 가장 최근 목적지 이름. 12시간 지나면 표시 안 함 */

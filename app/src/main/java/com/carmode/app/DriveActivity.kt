@@ -7,6 +7,7 @@ import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
 import android.view.Gravity
+import android.view.MotionEvent
 import android.view.View
 import android.view.WindowManager
 import android.widget.Button
@@ -23,6 +24,8 @@ class DriveActivity : Activity() {
     private lateinit var hud: HudView
     private lateinit var bar: LinearLayout
     private val handler = Handler(Looper.getMainLooper())
+    private var touchX = 0f
+    private var touchY = 0f
 
     private val tick = object : Runnable {
         override fun run() {
@@ -109,9 +112,18 @@ class DriveActivity : Activity() {
                 Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL,
             ),
         )
+        // 주행거리 부분을 누르면 ODO/DAY/NOW 전환, 다른 곳을 누르면 버튼 표시
+        hud.setOnTouchListener { _, e ->
+            if (e.action == MotionEvent.ACTION_DOWN) { touchX = e.x; touchY = e.y }
+            false
+        }
         hud.setOnClickListener {
-            bar.visibility = View.VISIBLE
-            scheduleHide()
+            if (hud.isTripArea(touchX, touchY)) {
+                hud.nextTripMode()
+            } else {
+                bar.visibility = View.VISIBLE
+                scheduleHide()
+            }
         }
         setContentView(root)
         startWithPermissions()
