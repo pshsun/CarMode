@@ -189,7 +189,7 @@ class MainActivity : Activity() {
     private fun buildDrive() {
         val me = this
         header("6. HUD · 블랙박스 · 차선이탈")
-        label("폰 뒷면 카메라가 도로를 정면으로 보게 세워서 거치하세요. 눕혀서 앞유리에 반사시키면 카메라가 바닥을 봐서 녹화·차선 인식이 안 돼요.", 13f)
+        label("폰 뒷면 카메라가 도로를 정면으로 보게 세워서 거치하세요.", 13f)
         row(
             button("HUD 화면 열기") { startActivity(Intent(me, DriveActivity::class.java)) },
             button("녹화 영상 보기") { startActivity(Intent(me, RecordingsActivity::class.java)) },
@@ -206,13 +206,23 @@ class MainActivity : Activity() {
         boolToggle("시동 켜지면 HUD·녹화 자동 시작", "drive_on_start", false)
 
         label("HUD", 16f, true)
-        boolToggle("좌우 반전 (앞유리 반사용)", "hud_mirror", false)
+        label("글자 색상", 14f)
+        radio(Prefs.HUD_COLORS, Prefs.hudColor(me)) { Prefs.putInt(me, "hud_color", it) }
+        label("주행거리는 ODO(누적) → DAY(오늘) → NOW(이번 주행)가 4초마다 바뀌며 표시돼요. " +
+            String.format(java.util.Locale.US, "현재 ODO %.1f km", Prefs.sp(me).let { Double.fromBits(it.getLong("odo_km", 0.0.toRawBits())) }), 13f)
+        addButton("ODO(누적 주행거리) 0으로 초기화") {
+            AlertDialog.Builder(me)
+                .setMessage("누적 주행거리를 0으로 되돌릴까요?")
+                .setPositiveButton("초기화") { _, _ -> DriveState.resetOdo(me); build() }
+                .setNegativeButton("취소", null)
+                .show()
+        }
         boolToggle("HUD 화면 최대 밝기", "hud_bright", true)
         val nav = Prefs.str(me, "last_nav_text", "")
         label(if (nav.isEmpty()) "티맵 안내: 아직 읽은 내용 없음" else "티맵 안내 마지막 내용: $nav", 13f)
 
         label("블랙박스", 16f, true)
-        boolToggle("녹화", "rec_enabled", true)
+        toggle("블랙박스 녹화", Prefs.recEnabled(me)) { on -> Prefs.putBool(me, "rec_enabled", on); DriveService.reload(me) }
         toggle("소리도 녹음", Prefs.recAudio(me)) { on ->
             Prefs.putBool(me, "rec_audio", on)
             if (on && !DriveService.granted(me, Manifest.permission.RECORD_AUDIO)) {
@@ -227,7 +237,7 @@ class MainActivity : Activity() {
         label("저장 위치: 녹화 목록에서 재생·공유·갤러리 저장. " + Storage.usedText(me), 13f)
 
         label("차선이탈 경고", 16f, true)
-        boolToggle("차선이탈 경고 사용", "ldw_enabled", true)
+        toggle("차선이탈 경고", Prefs.ldwEnabled(me)) { on -> Prefs.putBool(me, "ldw_enabled", on); DriveService.reload(me) }
         numberField("이 속도 이상일 때만 경고 (km/h)", "ldw_speed", 60)
         radio(listOf("둔감", "보통", "민감"), Prefs.int(me, "ldw_level", 1)) { Prefs.putInt(me, "ldw_level", it) }
         numberField("중앙 보정 (%, − 왼쪽 / + 오른쪽)", "ldw_center", 0, signed = true)

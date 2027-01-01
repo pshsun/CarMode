@@ -60,6 +60,7 @@ class DriveService : LifecycleService() {
         private const val NID = 2
         const val ACTION_STOP = "com.carmode.app.DRIVE_STOP"
         const val ACTION_EVENT = "com.carmode.app.DRIVE_EVENT"
+        const val ACTION_RELOAD = "com.carmode.app.DRIVE_RELOAD"
         @Volatile var running = false
 
         fun granted(c: Context, p: String) =
@@ -80,6 +81,14 @@ class DriveService : LifecycleService() {
             } catch (e: Exception) {
                 c.stopService(Intent(c, DriveService::class.java))
             }
+        }
+
+        /** 블랙박스·차선경고 켜기/끄기를 바로 반영 */
+        fun reload(c: Context) {
+            if (!running) return
+            try {
+                c.startService(Intent(c, DriveService::class.java).setAction(ACTION_RELOAD))
+            } catch (_: Exception) { }
         }
 
         fun markEvent(c: Context) {
@@ -103,6 +112,7 @@ class DriveService : LifecycleService() {
     private var lockOnFinalize = 0
     private var segStartedAt = 0L
     private var failCount = 0
+    private var pendingRebind = false
     private val segRunnable = Runnable { recording?.stop() }
 
     // 차선
@@ -133,7 +143,7 @@ class DriveService : LifecycleService() {
         startedAt = SystemClock.elapsedRealtime()
         DriveState.finishRequested = false
         DriveState.recError = null
-        DriveState.loadTrip(this)
+        DriveState.startDrive(this)
         createChannel()
         fgOk = startFg()
         if (!fgOk) {
@@ -154,6 +164,7 @@ class DriveService : LifecycleService() {
         when (intent?.action) {
             ACTION_STOP -> shutdown()
             ACTION_EVENT -> impact(true)
+            ACTION_RELOAD -> reloadCamera()
             else -> if (fgOk && active) {
                 // 권한이 새로 허용됐으면 그만큼 더 켭니다
                 startFg()
@@ -266,17 +277,10 @@ class DriveService : LifecycleService() {
         if (prev != null && loc.accuracy < 30f && kmh > 0f) {
             val d = prev.distanceTo(loc)
             val dt = (loc.time - prev.time) / 1000.0
-            if (d < 300f && dt > 0.0 && dt < 10.0) {
-                DriveState.tripKm += d / 1000.0
-                DriveState.movingKm += d / 1000.0
-                DriveState.movingSec += dt
-            }
+            if (d < 300f && dt > 0.0 && dt < 10.0) DriveState.addDistance(d / 1000.0, dt)
         }
         lastLoc = loc
         if (kmh > DriveState.maxKmh) DriveState.maxKmh = kmh
-        if (DriveState.movingSec > 30) {
-            DriveState.avgKmh = (DriveState.movingKm / (DriveState.movingSec / 3600.0)).toFloat()
-        }
         if (now - lastSave > 10_000) {
             lastSave = now
             DriveState.saveTrip(this)
@@ -413,6 +417,40 @@ class DriveService : LifecycleService() {
         if (vc != null) startSegment()
     }
 
+    /** 설정이 바뀌면 녹화 파일을 마무리한 뒤 카메라를 다시 연결 */
+    private fun reloadCamera() {
+        if (!active) return
+        handler.removeCallbacks(segRunnable)
+        val r = recording
+        if (r != null) {
+            pendingRebind = true
+            r.stop()
+        } else {
+            rebindNow()
+        }
+    }
+
+    private fun rebindNow() {
+        analysisExecutor?.shutdown()
+        analysisExecutor = null
+        videoCapture = null
+        DriveState.ldwActive = false
+        DriveState.ldwNote = null
+        DriveState.lane = LaneDetector.Result.NONE
+        DriveState.preview = null
+        DriveState.recError = null
+        val p = cameraProvider
+        if (p == null) {
+            camStarted = false
+            startCameraIfAllowed()
+        } else if (!Prefs.recEnabled(this) && !Prefs.ldwEnabled(this)) {
+            p.unbindAll()
+            DriveState.recording = false
+        } else {
+            bindCamera(p)
+        }
+    }
+
     // ---------- 녹화 ----------
 
     private fun startSegment() {
@@ -461,6 +499,11 @@ class DriveService : LifecycleService() {
 
         if (!active) {
             stopSelf()
+            return
+        }
+        if (pendingRebind) {
+            pendingRebind = false
+            rebindNow()
             return
         }
         if (ev.hasError() && shortRun) {

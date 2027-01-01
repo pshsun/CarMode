@@ -47,7 +47,9 @@ object Prefs {
 
     // HUD · 블랙박스 · 차선이탈
     fun driveOnStart(c: Context) = bool(c, "drive_on_start", false)
-    fun hudMirror(c: Context) = bool(c, "hud_mirror", false)
+    /** HUD 글자색 */
+    val HUD_COLORS = listOf("앰버", "그린", "블루", "화이트", "레드")
+    fun hudColor(c: Context) = int(c, "hud_color", 0)
     fun hudBright(c: Context) = bool(c, "hud_bright", true)
     fun recEnabled(c: Context) = bool(c, "rec_enabled", true)
     fun recAudio(c: Context) = bool(c, "rec_audio", false)

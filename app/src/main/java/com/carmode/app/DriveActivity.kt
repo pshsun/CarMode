@@ -16,7 +16,7 @@ import android.widget.Toast
 
 /**
  * HUD 화면. 열려 있는 동안 주행 서비스(GPS·블랙박스·차선)를 시작합니다.
- * 화면을 한 번 누르면 아래에 버튼이 5초 동안 나타납니다.
+ * 화면을 한 번 누르면 아래에 버튼(블랙박스·차선경고 켜기/끄기, 색상 등)이 5초 동안 나타납니다.
  */
 class DriveActivity : Activity() {
 
@@ -62,9 +62,27 @@ class DriveActivity : Activity() {
             setBackgroundColor(0xDD111111.toInt())
             visibility = View.GONE
         }
-        addBtn("좌우 반전") {
-            Prefs.putBool(this, "hud_mirror", !Prefs.hudMirror(this))
-            applyMirror()
+        val recBtn = addBtn("") {}
+        recBtn.text = recLabel()
+        recBtn.setOnClickListener {
+            toggleOption("rec_enabled", Prefs.recEnabled(this))
+            recBtn.text = recLabel()
+            scheduleHide()
+        }
+        val ldwBtn = addBtn("") {}
+        ldwBtn.text = ldwLabel()
+        ldwBtn.setOnClickListener {
+            toggleOption("ldw_enabled", Prefs.ldwEnabled(this))
+            ldwBtn.text = ldwLabel()
+            scheduleHide()
+        }
+        val colorBtn = addBtn("") {}
+        colorBtn.text = colorLabel()
+        colorBtn.setOnClickListener {
+            Prefs.putInt(this, "hud_color", (Prefs.hudColor(this) + 1) % Prefs.HUD_COLORS.size)
+            colorBtn.text = colorLabel()
+            hud.invalidate()
+            scheduleHide()
         }
         addBtn("이벤트 저장") {
             if (DriveState.recording) DriveService.markEvent(this)
@@ -73,10 +91,9 @@ class DriveActivity : Activity() {
         addBtn("카메라 보기") {
             DriveState.showPreview = !DriveState.showPreview
             if (!DriveState.showPreview) DriveState.preview = null
-            else if (!DriveState.ldwActive) Toast.makeText(this, "차선 인식이 꺼져 있어 영상이 없어요", Toast.LENGTH_LONG).show()
+            else if (!DriveState.ldwActive) Toast.makeText(this, "차선경고가 꺼져 있어 영상이 없어요", Toast.LENGTH_LONG).show()
         }
-        addBtn("주행 초기화") { DriveState.resetTrip(this) }
-        addBtn("녹화 끄고 닫기") {
+        addBtn("종료") {
             DriveService.stop(this)
             finish()
         }
@@ -97,11 +114,26 @@ class DriveActivity : Activity() {
             scheduleHide()
         }
         setContentView(root)
-        applyMirror()
         startWithPermissions()
     }
 
-    private fun addBtn(label: String, onClick: () -> Unit) {
+    private fun recLabel() = if (Prefs.recEnabled(this)) "블랙박스 켜짐" else "블랙박스 꺼짐"
+    private fun ldwLabel() = if (Prefs.ldwEnabled(this)) "차선경고 켜짐" else "차선경고 꺼짐"
+    private fun colorLabel() = "색상: " + Prefs.HUD_COLORS[Prefs.hudColor(this).coerceIn(0, Prefs.HUD_COLORS.size - 1)]
+
+    /** 블랙박스·차선경고 켜기/끄기: 바로 카메라에 반영 */
+    private fun toggleOption(key: String, current: Boolean) {
+        val on = !current
+        Prefs.putBool(this, key, on)
+        if (on && !DriveService.granted(this, Manifest.permission.CAMERA)) {
+            requestPermissions(arrayOf(Manifest.permission.CAMERA), 11)
+            return
+        }
+        if (DriveService.running) DriveService.reload(this) else startService()
+        Toast.makeText(this, if (on) "켰어요" else "껐어요", Toast.LENGTH_SHORT).show()
+    }
+
+    private fun addBtn(label: String, onClick: () -> Unit): Button {
         val b = Button(this)
         b.text = label
         b.isAllCaps = false
@@ -110,15 +142,12 @@ class DriveActivity : Activity() {
             scheduleHide()
         }
         bar.addView(b)
+        return b
     }
 
     private fun scheduleHide() {
         handler.removeCallbacks(hideBar)
         handler.postDelayed(hideBar, 5000)
-    }
-
-    private fun applyMirror() {
-        hud.scaleX = if (Prefs.hudMirror(this)) -1f else 1f
     }
 
     private fun startWithPermissions() {

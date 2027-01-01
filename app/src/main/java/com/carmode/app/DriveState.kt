@@ -2,14 +2,20 @@ package com.carmode.app
 
 import android.content.Context
 import android.graphics.Bitmap
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 
 /** 주행 중 상태. 서비스가 채우고 HUD 화면이 0.2초마다 읽어서 그립니다. */
 object DriveState {
     @Volatile var speedKmh = 0f
     @Volatile var maxKmh = 0f
     @Volatile var avgKmh = 0f
-    @Volatile var tripKm = 0.0
-    @Volatile var movingKm = 0.0
+    /** ODO: 누적 전체, DAY: 오늘, NOW: 이번 주행(시동부터) */
+    @Volatile var odoKm = 0.0
+    @Volatile var dayKm = 0.0
+    @Volatile var dayDate = ""
+    @Volatile var nowKm = 0.0
     @Volatile var movingSec = 0.0
     @Volatile var gpsFix = false
 
@@ -34,26 +40,37 @@ object DriveState {
 
     @Volatile var finishRequested = false
 
-    fun loadTrip(c: Context) {
+    private fun today() = SimpleDateFormat("yyyyMMdd", Locale.US).format(Date())
+
+    /** 저장된 ODO·DAY를 불러오고, 이번 주행(NOW·최고·평균)은 0부터 시작 */
+    fun startDrive(c: Context) {
         val sp = Prefs.sp(c)
-        tripKm = Double.fromBits(sp.getLong("trip_km", 0.0.toRawBits()))
-        movingKm = Double.fromBits(sp.getLong("trip_mkm", 0.0.toRawBits()))
-        movingSec = Double.fromBits(sp.getLong("trip_msec", 0.0.toRawBits()))
-        maxKmh = sp.getFloat("trip_max", 0f)
-        avgKmh = if (movingSec > 30) (movingKm / (movingSec / 3600.0)).toFloat() else 0f
+        odoKm = Double.fromBits(sp.getLong("odo_km", 0.0.toRawBits()))
+        dayDate = sp.getString("day_date", "") ?: ""
+        dayKm = if (dayDate == today()) Double.fromBits(sp.getLong("day_km", 0.0.toRawBits())) else 0.0
+        dayDate = today()
+        nowKm = 0.0; movingSec = 0.0; maxKmh = 0f; avgKmh = 0f
+    }
+
+    /** 이동 거리 더하기 (날짜가 바뀌면 DAY는 0부터) */
+    fun addDistance(km: Double, sec: Double) {
+        val t = today()
+        if (t != dayDate) { dayDate = t; dayKm = 0.0 }
+        odoKm += km; dayKm += km; nowKm += km
+        movingSec += sec
+        if (movingSec > 30) avgKmh = (nowKm / (movingSec / 3600.0)).toFloat()
     }
 
     fun saveTrip(c: Context) {
         Prefs.sp(c).edit()
-            .putLong("trip_km", tripKm.toRawBits())
-            .putLong("trip_mkm", movingKm.toRawBits())
-            .putLong("trip_msec", movingSec.toRawBits())
-            .putFloat("trip_max", maxKmh)
+            .putLong("odo_km", odoKm.toRawBits())
+            .putLong("day_km", dayKm.toRawBits())
+            .putString("day_date", dayDate)
             .apply()
     }
 
-    fun resetTrip(c: Context) {
-        tripKm = 0.0; movingKm = 0.0; movingSec = 0.0; maxKmh = 0f; avgKmh = 0f
-        saveTrip(c)
+    fun resetOdo(c: Context) {
+        odoKm = 0.0
+        Prefs.sp(c).edit().putLong("odo_km", 0.0.toRawBits()).apply()
     }
 }
