@@ -206,7 +206,15 @@ class HudView(c: Context) : View(c) {
             text(canvas, "이벤트 영상 보관", w * 0.5f, h * 0.27f, u * 0.08f, red, bold, Paint.Align.CENTER)
         }
 
-        if (warn) {
+        if (now < DriveState.fcwUntil) {
+            if (blink) {
+                p.style = Paint.Style.STROKE
+                p.strokeWidth = u * 0.03f
+                p.color = red
+                canvas.drawRect(u * 0.015f, u * 0.015f, w - u * 0.015f, h - u * 0.015f, p)
+            }
+            text(canvas, "▲ 앞차 주의", w * 0.45f, h * 0.27f, u * 0.10f, red, bold, Paint.Align.CENTER)
+        } else if (warn) {
             if (blink) {
                 p.style = Paint.Style.STROKE
                 p.strokeWidth = u * 0.03f
@@ -413,7 +421,7 @@ class HudView(c: Context) : View(c) {
             val inLane = (v.lateralM - v.lane * VehicleGeom.LANE_W) / VehicleGeom.LANE_W  // 차로 안 위치 -0.5~0.5
             var x = cx + (v.lane + inLane * 0.6f) * half * 2f
             x = x.coerceIn(laneX(-3, yb) + cw / 2f, maxOf(laneX(-3, yb) + cw / 2f, laneX(3, yb) - cw / 2f))
-            val close = v.lane == 0 && v.distM < gapLimit
+            val close = v.lane == 0 && (v.distM < gapLimit || (v === nearest && System.currentTimeMillis() < DriveState.fcwUntil))
             val col = when {
                 close -> red
                 v.lane == 0 -> main

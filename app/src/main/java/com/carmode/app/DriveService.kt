@@ -138,6 +138,8 @@ class DriveService : LifecycleService() {
     private var lastCarDetect = 0L
     private var vdet: VehicleDetector? = null
     private var vdetTried = false
+    private val fcw = ForwardCollision()
+    private var lastFcwBeep = 0L
     private var frameNo = 0
     private var departStreak = 0
     private var departSign = 0
@@ -626,9 +628,28 @@ class DriveService : LifecycleService() {
             }
             DriveState.vehicles = VehicleGeom.tidy(found)
             DriveState.vehiclesTime = System.currentTimeMillis()
+            checkCollision(found)
         } catch (e: Throwable) {
             Log.w(TAG, "앞차 인식 오류", e)
         }
+    }
+
+    /** 전방 추돌 경고: 위험하면 빨간 표시 + 빠른 삐삐삐 (2.5초에 한 번까지) */
+    private fun checkCollision(found: List<Vehicle>) {
+        if (!Prefs.bool(this, "fcw", true)) { fcw.reset(); return }
+        fcw.ttcLimit = when (Prefs.int(this, "fcw_level", 1)) { 0 -> 3.0f; 2 -> 1.9f; else -> 2.4f }
+        val nearest = found.filter { it.lane == 0 }.minOfOrNull { it.distM }
+        val now = System.currentTimeMillis()
+        if (!fcw.update(nearest, DriveState.speedKmh, now)) return
+        DriveState.fcwUntil = now + 1500
+        if (now - lastFcwBeep < 2500) return
+        lastFcwBeep = now
+        Thread {
+            repeat(3) {
+                try { tone?.startTone(ToneGenerator.TONE_PROP_BEEP, 110) } catch (_: Exception) { }
+                Thread.sleep(170)
+            }
+        }.start()
     }
 
     private fun onLane(r: LaneDetector.Result) {

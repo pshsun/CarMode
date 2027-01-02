@@ -89,6 +89,7 @@ class MainActivity : Activity() {
         if (i?.getBooleanExtra("demo_cars", false) == true) {
             DriveState.demoCars = true
             DriveState.showPreview = true
+            DriveState.fcwUntil = System.currentTimeMillis() + 60_000
             DriveState.vehicles = listOf(
                 Vehicle(0, 22f, 0.2f, "car", 0.44f, 0.50f, 0.56f, 0.60f),
                 Vehicle(0, 48f, -0.1f, "truck", 0.47f, 0.45f, 0.53f, 0.52f),
@@ -542,6 +543,9 @@ class MainActivity : Activity() {
         toggleRow("앞차 인식 표시", "앞차·옆 차로 차를 HUD 차선 그림에 표시 (기기 안에서 처리)", Prefs.bool(this, "car_detect", true)) {
             Prefs.putBool(this, "car_detect", it)
         }
+        toggleRow("전방 추돌 경고음", "앞차에 빠르게 가까워지면 삐삐삐 (25km/h 이상)", Prefs.bool(this, "fcw", true)) {
+            Prefs.putBool(this, "fcw", it)
+        }
         toggleRow("깜빡이 소리 들리면 경고 안 함", "마이크로 '딸깍' 소리를 들어요", Prefs.turnDetect(this)) {
             Prefs.putBool(this, "turn_detect", it)
             if (it && !granted(Manifest.permission.RECORD_AUDIO)) requestPermissions(arrayOf(Manifest.permission.RECORD_AUDIO), 5)
@@ -552,6 +556,8 @@ class MainActivity : Activity() {
             numberField("이 속도 이상일 때만 경고 (km/h)", "ldw_speed", 60)
             sub("경고 민감도")
             chips(listOf("둔감", "보통", "민감"), Prefs.int(this, "ldw_level", 1)) { Prefs.putInt(this, "ldw_level", it) }
+            sub("전방 추돌 경고 시점")
+            chips(listOf("빠르게", "보통", "늦게"), Prefs.int(this, "fcw_level", 1)) { Prefs.putInt(this, "fcw_level", it) }
             sub("깜빡이 소리 감도")
             chips(listOf("낮음", "보통", "높음"), Prefs.turnSens(this)) { Prefs.putInt(this, "turn_sens", it); DriveService.reload(this) }
         }

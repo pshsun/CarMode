@@ -36,6 +36,8 @@ object DriveState {
     @Volatile var vehiclesTime = 0L
     /** 자동 시험용: 가짜 앞차를 고정해서 보여줌 */
     @Volatile var demoCars = false
+    /** 전방 추돌 경고를 이 시각까지 화면에 표시 */
+    @Volatile var fcwUntil = 0L
     @Volatile var showPreview = false
     @Volatile var preview: Bitmap? = null
 

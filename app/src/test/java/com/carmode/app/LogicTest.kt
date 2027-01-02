@@ -167,4 +167,50 @@ class LogicTest {
         assertEquals(2, t.count { it.lane == 1 })
         assertEquals(10f, t.filter { it.lane == 0 }.minOf { it.distM })
     }
+
+    // ---------- 전방 추돌 경고 ----------
+
+    @Test fun fcwWarnsWhenClosingFast() {
+        val f = ForwardCollision()
+        var warned = false
+        // 80km/h, 앞차가 30m에서 초당 10m씩 가까워짐 (0.25초마다 인식)
+        for (i in 0..14) {
+            val t = i * 250L
+            val d = 30f - 10f * (t / 1000f)
+            if (f.update(d, 80f, t)) warned = true
+        }
+        assertTrue(warned)
+    }
+
+    @Test fun fcwQuietWhenFollowingSteadily() {
+        val f = ForwardCollision()
+        var warned = false
+        // 80km/h, 30m 거리 유지, 인식 오차 ±1.5m
+        for (i in 0..40) {
+            val d = 30f + if (i % 2 == 0) 1.5f else -1.5f
+            if (f.update(d, 80f, i * 250L)) warned = true
+        }
+        assertFalse(warned)
+    }
+
+    @Test fun fcwTailgating() {
+        val f = ForwardCollision()
+        var last = false
+        for (i in 0..4) last = f.update(8f, 90f, i * 250L)
+        assertTrue(last)
+    }
+
+    @Test fun fcwSilentInTraffic() {
+        val f = ForwardCollision()
+        var warned = false
+        for (i in 0..14) if (f.update(10f - i * 0.5f, 15f, i * 250L)) warned = true
+        assertFalse(warned)
+    }
+
+    @Test fun fcwNewTargetResets() {
+        val f = ForwardCollision()
+        for (i in 0..5) f.update(40f, 80f, i * 250L)
+        // 끼어든 차가 갑자기 12m에 나타나도 첫 순간엔 바로 울리지 않음 (흔들림 방지)
+        assertFalse(f.update(12f, 80f, 6 * 250L))
+    }
 }
