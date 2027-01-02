@@ -58,6 +58,12 @@ shot 21_hud_buttons 2
 sleep 7
 shot 22_hud_after 1
 
+# 2-1) 앞차 표시 (가짜 앞차 4대) + 카메라 보기
+adb shell am start -W -n $PKG/.MainActivity --activity-clear-top --activity-single-top --es open hud --ez demo_cars true > /dev/null
+sleep 2
+shot 23_hud_cars 2
+if adb logcat -d | grep -q "차량 인식 준비됨"; then log "차량 인식 모델 OK"; else log "차량 인식 모델 못 읽음"; adb logcat -d | grep -i "VehicleDetector" | tail -5 >> $R; fi
+
 # 3) 녹화 파일
 adb shell ls -la /sdcard/Android/data/$PKG/files/Movies/CarMode/normal/ > $OUT/recordings.txt 2>&1
 log "recordings: $(grep -c mp4 $OUT/recordings.txt) files"

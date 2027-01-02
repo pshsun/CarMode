@@ -17,6 +17,8 @@ import kotlin.math.roundToInt
 class HudView(c: Context) : View(c) {
 
     companion object {
+        /** 차 그림 세로÷가로 */
+        const val CAR_RATIO = 1.9f
         /** Prefs.HUD_COLORS와 같은 순서: 앰버, 그린, 블루, 화이트, 레드 */
         val PALETTE = intArrayOf(
             Color.rgb(255, 176, 0),
@@ -82,12 +84,12 @@ class HudView(c: Context) : View(c) {
         val km = when (mode) { 0 -> DriveState.odoKm; 1 -> DriveState.dayKm; else -> DriveState.nowKm }
         val label = when (mode) { 0 -> "ODO"; 1 -> "DAY"; else -> "NOW" }
         val kmText = if (km >= 1000) String.format(Locale.US, "%.0f", km) else String.format(Locale.US, "%.1f", km)
-        text(canvas, kmText, w * 0.66f, u * 0.16f, u * 0.10f, main, mono, Paint.Align.RIGHT)
-        text(canvas, label, w * 0.67f, u * 0.11f, u * 0.05f, main, bold, Paint.Align.LEFT)
-        text(canvas, "km", w * 0.67f, u * 0.17f, u * 0.045f, main, bold, Paint.Align.LEFT)
+        text(canvas, kmText, w * 0.60f, u * 0.16f, u * 0.10f, main, mono, Paint.Align.RIGHT)
+        text(canvas, label, w * 0.61f, u * 0.11f, u * 0.05f, main, bold, Paint.Align.LEFT)
+        text(canvas, "km", w * 0.61f, u * 0.17f, u * 0.045f, main, bold, Paint.Align.LEFT)
 
         // ── 속도
-        val sx = w * 0.50f
+        val sx = w * 0.45f
         val sy = h * 0.64f
         val ss = u * 0.44f
         val spd = DriveState.speedKmh.roundToInt().coerceIn(0, 999)
@@ -125,7 +127,7 @@ class HudView(c: Context) : View(c) {
                 text(canvas, "${cd}m", cx + r + u * 0.03f, cy + u * 0.055f, u * 0.06f, if (near) red else main, mono, Paint.Align.LEFT)
             }
         }
-        text(canvas, "km/h", w * 0.70f, h * 0.28f, u * 0.07f, main, bold, Paint.Align.RIGHT)
+        text(canvas, "km/h", w * 0.645f, h * 0.28f, u * 0.07f, main, bold, Paint.Align.RIGHT)
 
         // ── 목적지 한 줄 (속도 밑, 항상)
         val dest = destination()
@@ -137,11 +139,11 @@ class HudView(c: Context) : View(c) {
             dest != null -> "▶ $dest"
             else -> "목적지 없음"
         }
-        singleLine(canvas, line, w * 0.04f, h * 0.80f, w * 0.70f, u * 0.058f, if (dest == null && nav == null) gray else main, bold)
+        singleLine(canvas, line, w * 0.04f, h * 0.80f, w * 0.60f, u * 0.058f, if (dest == null && nav == null) gray else main, bold)
         // 남은 거리 · 도착 시간 (티맵 알림에 있을 때)
         // 접근성으로 읽은 티맵 값(폰·태블릿)을 먼저, 없으면 알림에서 찾은 값
         val info = NavInfo.text() ?: DriveState.navInfo?.takeIf { navAge < 30 * 60_000L }
-        if (info != null) singleLine(canvas, "   $info", w * 0.04f, h * 0.865f, w * 0.70f, u * 0.048f, dim(main, 0.75f), mono)
+        if (info != null) singleLine(canvas, "   $info", w * 0.04f, h * 0.865f, w * 0.60f, u * 0.048f, dim(main, 0.75f), mono)
 
         // ── 오른쪽 주행 패널: 원근 차선 + 내 차 + MAX·AVG
         drawLanePanel(canvas, w, h, u, now, warn, blink)
@@ -227,7 +229,7 @@ class HudView(c: Context) : View(c) {
 
     /** 주행거리 표시 부분(오른쪽 위)을 눌렀는지 */
     fun isTripArea(x: Float, y: Float) =
-        x > width * 0.40f && x < width * 0.80f && y < height * 0.24f
+        x > width * 0.45f && x < width * 0.70f && y < height * 0.24f
 
     /** ODO → DAY → NOW 순서로 바꿈 */
     fun nextTripMode() {
@@ -278,20 +280,21 @@ class HudView(c: Context) : View(c) {
     }
 
     /**
-     * 오른쪽 패널: 위로 갈수록 좁아지는 차선(달리는 속도에 맞춰 점선이 흘러감),
-     * 아래에는 내 차(차선 안 위치를 따라 좌우로 움직임), 위에는 MAX·AVG.
+     * 오른쪽 패널: 3차로 도로(가운데가 내 차로). 점선이 속도에 맞춰 흘러가고,
+     * 아래에 내 차(차로 안 위치를 따라 좌우로), 앞에 인식한 차들, 맨 아래 MAX·AVG 글자.
      */
     private fun drawLanePanel(c: Canvas, w: Float, h: Float, u: Float, now: Long, warn: Boolean, blink: Boolean) {
-        val lane = DriveState.lane
         val active = DriveState.ldwActive
-        val top = h * 0.05f
-        val bottom = h * 0.74f
-        val cx = w * 0.87f
-        val halfBottom = w * 0.092f   // 아래쪽 차선 반폭
-        val halfTop = w * 0.045f      // 위쪽 차선 반폭
+        val lane = DriveState.lane
+        val top = h * 0.06f
+        val bottom = h * 0.80f
+        val cx = w * 0.82f
+        val halfBottom = w * 0.05f    // 아래쪽 차로 반폭
+        val halfTop = w * 0.017f      // 위쪽 차로 반폭
 
+        /** side: ±1 내 차로 선, ±3 옆 차로 바깥 선 */
         fun laneX(side: Int, y: Float): Float {
-            val t = (y - top) / (bottom - top)  // 0 위 ~ 1 아래
+            val t = ((y - top) / (bottom - top)).coerceIn(0f, 1f)
             return cx + side * (halfTop + (halfBottom - halfTop) * t)
         }
 
@@ -307,22 +310,28 @@ class HudView(c: Context) : View(c) {
             lane.right != null -> main
             else -> gray
         }
+        val outer = dim(gray, 0.55f)
 
-        // 도로 바닥 (아주 옅은 사다리꼴)
+        // 도로 바닥: 3차로 전체는 아주 옅게, 내 차로는 조금 밝게
         p.style = Paint.Style.FILL
-        p.color = Color.rgb(18, 18, 18)
-        val road = android.graphics.Path()
-        road.moveTo(laneX(-1, top), top); road.lineTo(laneX(1, top), top)
-        road.lineTo(laneX(1, bottom), bottom); road.lineTo(laneX(-1, bottom), bottom); road.close()
-        c.drawPath(road, p)
+        fun trap(side: Int, col: Int) {
+            p.color = col
+            val path = android.graphics.Path()
+            path.moveTo(laneX(-side, top), top); path.lineTo(laneX(side, top), top)
+            path.lineTo(laneX(side, bottom), bottom); path.lineTo(laneX(-side, bottom), bottom); path.close()
+            c.drawPath(path, p)
+        }
+        trap(3, Color.rgb(12, 12, 12))
+        trap(1, Color.rgb(22, 22, 22))
 
-        // 흐르는 점선 차선
+        // 흐르는 점선
         val dash = (bottom - top) / 6f
         val speedPx = DriveState.speedKmh / 3.6f * (dash / 6f)  // 초당 이동 픽셀
         val phase = ((now / 1000f) * speedPx) % dash
         p.strokeCap = Paint.Cap.ROUND
-        for (side in intArrayOf(-1, 1)) {
-            p.color = if (side < 0) lc else rc
+        for (side in intArrayOf(-3, -1, 1, 3)) {
+            p.color = when (side) { -1 -> lc; 1 -> rc; else -> outer }
+            val thin = if (side == -3 || side == 3) 0.6f else 1f
             var y = top - dash + phase
             while (y < bottom) {
                 val y1 = maxOf(y, top)
@@ -331,7 +340,7 @@ class HudView(c: Context) : View(c) {
                     val t1 = (y1 - top) / (bottom - top)
                     val t2 = (y2 - top) / (bottom - top)
                     p.style = Paint.Style.STROKE
-                    p.strokeWidth = u * (0.012f + 0.016f * (t1 + t2) / 2f)
+                    p.strokeWidth = u * (0.008f + 0.012f * (t1 + t2) / 2f) * thin
                     c.drawLine(laneX(side, y1), y1, laneX(side, y2), y2, p)
                 }
                 y += dash
@@ -341,25 +350,80 @@ class HudView(c: Context) : View(c) {
 
         // 깜빡이 소리 감지 중: 초록 화살표 깜빡임 (차선경고 잠시 멈춤)
         if (now < DriveState.turnSignalUntil) {
-            text(c, "◀  ▶", cx, h * 0.055f, u * 0.05f, if (blink) Color.rgb(60, 230, 110) else ghost, bold, Paint.Align.CENTER)
+            text(c, "◀  ▶", cx, h * 0.05f, u * 0.05f, if (blink) Color.rgb(60, 230, 110) else ghost, bold, Paint.Align.CENTER)
         }
 
-        // MAX · AVG
-        val labelC = dim(main, 0.6f)
-        text(c, "MAX", cx, h * 0.115f, u * 0.04f, labelC, bold, Paint.Align.CENTER)
-        text(c, DriveState.maxKmh.roundToInt().toString(), cx, h * 0.215f, u * 0.095f, main, mono, Paint.Align.CENTER)
-        text(c, "AVG", cx, h * 0.285f, u * 0.04f, labelC, bold, Paint.Align.CENTER)
-        text(c, DriveState.avgKmh.roundToInt().toString(), cx, h * 0.385f, u * 0.095f, main, mono, Paint.Align.CENTER)
-
-        // 내 차: 차선 안 위치(offset)만큼 좌우로
-        val carY = h * 0.60f
+        // 내 차 크기·위치 (차로 폭의 약 60%)
+        val cw = halfBottom * 1.2f
+        val ch = cw * CAR_RATIO
+        val carY = bottom - ch / 2f - h * 0.01f
         val laneHalf = laneX(1, carY) - cx
-        val off = if (active) (DriveState.lane.offset ?: 0f).coerceIn(-0.6f, 0.6f) else 0f
+
+        // 앞차들
+        if (active) drawVehicles(c, w, h, u, top, carY - ch / 2f, cx, ::laneX)
+
+        // 내 차: 차로 안 위치(offset)만큼 좌우로
+        val off = if (active) (lane.offset ?: 0f).coerceIn(-0.6f, 0.6f) else 0f
         val carX = cx + off * laneHalf * 2f
-        drawCar(c, carX, carY, laneHalf * 0.78f, h * 0.24f, if (warn) red else main)
+        drawCar(c, carX, carY, cw, ch, if (warn) red else main)
+
+        // MAX · AVG 한 줄 글자
+        val ts = u * 0.045f
+        val labelC = dim(main, 0.6f)
+        val mx = DriveState.maxKmh.roundToInt().toString()
+        val av = DriveState.avgKmh.roundToInt().toString()
+        p.textSize = ts; p.typeface = bold
+        val gap = ts * 0.35f
+        val parts = listOf("MAX" to labelC, mx to main, "   AVG" to labelC, av to main)
+        var total = 0f
+        for ((s, _) in parts) total += p.measureText(s) + gap
+        var x = cx - total / 2f
+        val ty = h * 0.875f
+        for ((s, col) in parts) {
+            text(c, s, x, ty, ts, col, bold, Paint.Align.LEFT)
+            p.textSize = ts; p.typeface = bold
+            x += p.measureText(s) + gap
+        }
     }
 
-    /** 위에서 본 자동차 */
+    /**
+     * 앞차: 멀수록 위로, 작게. 옆 차로 차는 흐리게.
+     * 내 차로에서 가까우면(1초 안에 닿는 거리) 빨간색으로 바뀌고 거리(m)를 옆에 씀.
+     */
+    private fun drawVehicles(
+        c: Canvas, w: Float, h: Float, u: Float,
+        top: Float, myTop: Float, cx: Float,
+        laneX: (Int, Float) -> Float,
+    ) {
+        val fresh = DriveState.demoCars || System.currentTimeMillis() - DriveState.vehiclesTime < 800
+        if (!fresh) return
+        val list = DriveState.vehicles
+        if (list.isEmpty()) return
+        val gapLimit = maxOf(8f, DriveState.speedKmh / 3.6f * 1.0f)  // 1초 거리, 최소 8m
+        val nearest = list.filter { it.lane == 0 }.minByOrNull { it.distM }
+        // 먼 차부터 그려서 가까운 차가 위에 오게
+        for (v in list.sortedByDescending { it.distM }) {
+            val k = v.distM / (v.distM + 18f)              // 0 가까움 ~ 1 멂
+            val yb = myTop - h * 0.015f - (myTop - h * 0.015f - top) * k
+            val half = laneX(1, yb) - cx
+            val cw = half * 1.2f * (VehicleGeom.widthM(v.kind) / 1.8f).coerceIn(0.55f, 1.3f)
+            val ch = cw * CAR_RATIO * (if (v.kind == "truck" || v.kind == "bus") 1.5f else 1f)
+            val inLane = (v.lateralM - v.lane * VehicleGeom.LANE_W) / VehicleGeom.LANE_W  // 차로 안 위치 -0.5~0.5
+            var x = cx + (v.lane + inLane * 0.6f) * half * 2f
+            x = x.coerceIn(laneX(-3, yb) + cw / 2f, maxOf(laneX(-3, yb) + cw / 2f, laneX(3, yb) - cw / 2f))
+            val close = v.lane == 0 && v.distM < gapLimit
+            val col = when {
+                close -> red
+                v.lane == 0 -> main
+                else -> dim(main, 0.45f)
+            }
+            drawCar(c, x, yb - ch / 2f, cw, ch, col)
+            if (v === nearest) {
+                text(c, "${v.distM.roundToInt()}m", x - cw * 0.75f, yb - ch * 0.35f, u * 0.035f, col, bold, Paint.Align.RIGHT)
+            }
+        }
+    }
+
     private fun drawCar(c: Canvas, x: Float, y: Float, cw: Float, ch: Float, col: Int) {
         val l = x - cw / 2; val r = x + cw / 2
         val t = y - ch / 2; val b = y + ch / 2
@@ -411,6 +475,16 @@ class HudView(c: Context) : View(c) {
         p.color = Color.YELLOW
         val cx = lane.centerX * lane.w
         c.drawLine(gx(cx), gy(lane.roiTop.toFloat()), gx(cx), gy(lane.roiBottom.toFloat()), p)
+
+        // 인식한 앞차 상자
+        if (DriveState.demoCars || System.currentTimeMillis() - DriveState.vehiclesTime < 800) {
+            p.strokeWidth = box.width() * 0.01f
+            for (v in DriveState.vehicles) {
+                p.color = if (v.lane == 0) Color.rgb(255, 90, 80) else Color.rgb(80, 200, 255)
+                c.drawRect(box.left + v.l * box.width(), box.top + v.t * box.height(),
+                    box.left + v.r * box.width(), box.top + v.b * box.height(), p)
+            }
+        }
 
         p.strokeWidth = box.width() * 0.02f
         for (line in listOf(lane.left, lane.right)) {

@@ -86,6 +86,16 @@ class MainActivity : Activity() {
 
     /** 바로가기·자동 시험용: open=hud / rec 이면 해당 화면을 바로 엶 */
     private fun handleOpen(i: Intent?) {
+        if (i?.getBooleanExtra("demo_cars", false) == true) {
+            DriveState.demoCars = true
+            DriveState.showPreview = true
+            DriveState.vehicles = listOf(
+                Vehicle(0, 22f, 0.2f, "car", 0.44f, 0.50f, 0.56f, 0.60f),
+                Vehicle(0, 48f, -0.1f, "truck", 0.47f, 0.45f, 0.53f, 0.52f),
+                Vehicle(-1, 14f, -3.4f, "car", 0.08f, 0.52f, 0.26f, 0.68f),
+                Vehicle(1, 30f, 3.6f, "bus", 0.66f, 0.42f, 0.76f, 0.58f),
+            )
+        }
         when (i?.getStringExtra("open")) {
             "hud" -> startActivity(Intent(this, DriveActivity::class.java))
             "rec" -> startActivity(Intent(this, RecordingsActivity::class.java))
@@ -529,6 +539,9 @@ class MainActivity : Activity() {
     private fun laneCard() {
         card("차선이탈 경고", "보조 기능이에요. 비·밤·흐린 차선에선 약해요")
         toggleRow("차선이탈 경고", null, Prefs.ldwEnabled(this)) { Prefs.putBool(this, "ldw_enabled", it); DriveService.reload(this); page.post { build() } }
+        toggleRow("앞차 인식 표시", "앞차·옆 차로 차를 HUD 차선 그림에 표시 (기기 안에서 처리)", Prefs.bool(this, "car_detect", true)) {
+            Prefs.putBool(this, "car_detect", it)
+        }
         toggleRow("깜빡이 소리 들리면 경고 안 함", "마이크로 '딸깍' 소리를 들어요", Prefs.turnDetect(this)) {
             Prefs.putBool(this, "turn_detect", it)
             if (it && !granted(Manifest.permission.RECORD_AUDIO)) requestPermissions(arrayOf(Manifest.permission.RECORD_AUDIO), 5)

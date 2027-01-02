@@ -135,6 +135,9 @@ class DriveService : LifecycleService() {
     private var analysisExecutor: ExecutorService? = null
     private val detector = LaneDetector()
     private var lastAnalysis = 0L
+    private var lastCarDetect = 0L
+    private var vdet: VehicleDetector? = null
+    private var vdetTried = false
     private var frameNo = 0
     private var departStreak = 0
     private var departSign = 0
@@ -588,6 +591,7 @@ class DriveService : LifecycleService() {
                 img.width, img.height, img.imageInfo.rotationDegrees,
             )
             DriveState.lane = r
+            detectCars(img, r, now)
             if (DriveState.ldwNote?.startsWith("기기가 뜨거워서") == true) DriveState.ldwNote = null
             frameNo++
             if (DriveState.showPreview && frameNo % 3 == 0) DriveState.preview = detector.previewBitmap()
@@ -596,6 +600,34 @@ class DriveService : LifecycleService() {
             Log.w(TAG, "차선 분석 오류", e)
         } finally {
             img.close()
+        }
+    }
+
+    /** 0.25초마다 앞차 찾기 (차선 인식과 같은 카메라 영상 사용) */
+    private fun detectCars(img: ImageProxy, r: LaneDetector.Result, now: Long) {
+        if (DriveState.demoCars) return
+        if (!Prefs.bool(this, "car_detect", true) || DriveState.tempC >= 44f) {
+            DriveState.vehicles = emptyList()
+            return
+        }
+        if (now - lastCarDetect < 250) return
+        lastCarDetect = now
+        if (!vdetTried) {
+            vdetTried = true
+            vdet = VehicleDetector(this)
+        }
+        val d = vdet ?: return
+        if (!d.ok) return
+        try {
+            val upright = img.toBitmap().rotated(img.imageInfo.rotationDegrees)
+            val off = r.offset ?: 0f
+            val found = d.detect(upright).mapNotNull { (kind, bx) ->
+                VehicleGeom.place(bx[0], bx[1], bx[2], bx[3], kind, detector.centerX, off)
+            }
+            DriveState.vehicles = VehicleGeom.tidy(found)
+            DriveState.vehiclesTime = System.currentTimeMillis()
+        } catch (e: Throwable) {
+            Log.w(TAG, "앞차 인식 오류", e)
         }
     }
 
@@ -652,6 +684,8 @@ class DriveService : LifecycleService() {
         DriveState.ldwActive = false
         DriveState.lane = LaneDetector.Result.NONE
         DriveState.preview = null
+        DriveState.vehicles = emptyList()
+        vdet?.close(); vdet = null
         super.onDestroy()
     }
 }

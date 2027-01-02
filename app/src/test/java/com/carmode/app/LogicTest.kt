@@ -130,4 +130,41 @@ class LogicTest {
         val m = SpeedLimit::class.java.getDeclaredMethod("splitCsv", String::class.java).apply { isAccessible = true }
         assertEquals(listOf("a", "b,c", "", "d\"e", "37.5"), m.invoke(SpeedLimit, "a,\"b,c\",,\"d\"\"e\",37.5"))
     }
+
+    // ---------- 앞차 거리·차로 ----------
+
+    @Test fun vehicleAheadSameLane() {
+        // 폭 0.063 = 약 22m 앞, 가운데
+        val v = VehicleGeom.place(0.4685f, 0.5f, 0.5315f, 0.56f, "car", 0.5f, 0f)!!
+        assertEquals(0, v.lane)
+        assertTrue(v.distM in 20f..24f)
+    }
+
+    @Test fun vehicleLeftAndRightLane() {
+        // 20m 앞에서 왼쪽으로 3.5m → 화면에서 (3.5*0.77/20)=0.135 왼쪽
+        val l = VehicleGeom.place(0.365f - 0.035f, 0.5f, 0.365f + 0.035f, 0.56f, "car", 0.5f, 0f)!!
+        assertEquals(-1, l.lane)
+        val r = VehicleGeom.place(0.635f - 0.035f, 0.5f, 0.635f + 0.035f, 0.56f, "car", 0.5f, 0f)!!
+        assertEquals(1, r.lane)
+    }
+
+    @Test fun vehicleOwnOffsetShiftsLane() {
+        // 내 차가 차로 오른쪽으로 0.4 치우친 상태에서 살짝 왼쪽 앞차는 여전히 내 차로
+        val v = VehicleGeom.place(0.42f, 0.5f, 0.49f, 0.56f, "car", 0.5f, 0.4f)!!
+        assertEquals(0, v.lane)
+    }
+
+    @Test fun vehicleRejectsHoodAndFar() {
+        assertNull(VehicleGeom.place(0.1f, 0.6f, 0.9f, 0.99f, "car", 0.5f, 0f))
+        assertNull(VehicleGeom.place(0.495f, 0.5f, 0.505f, 0.51f, "car", 0.5f, 0f))
+    }
+
+    @Test fun tidyKeepsNearest() {
+        val list = (1..6).map { Vehicle(0, it * 10f, 0f, "car", 0f, 0f, 0f, 0f) } +
+            (1..4).map { Vehicle(1, it * 10f, 3.5f, "car", 0f, 0f, 0f, 0f) }
+        val t = VehicleGeom.tidy(list)
+        assertEquals(3, t.count { it.lane == 0 })
+        assertEquals(2, t.count { it.lane == 1 })
+        assertEquals(10f, t.filter { it.lane == 0 }.minOf { it.distM })
+    }
 }

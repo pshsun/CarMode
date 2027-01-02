@@ -26,6 +26,13 @@ jobs:
         with:
           gradle-version: "8.10.2"
 
+      - name: 앞차 인식 모델 받기
+        run: |
+          mkdir -p app/src/main/assets
+          curl -sfL --retry 3 -o app/src/main/assets/efficientdet_lite0.tflite \
+            https://storage.googleapis.com/mediapipe-models/object_detector/efficientdet_lite0/int8/latest/efficientdet_lite0.tflite
+          ls -la app/src/main/assets
+
       - name: 빌드 + 단위 테스트
         run: gradle assembleDebug testDebugUnitTest --no-daemon --stacktrace
 

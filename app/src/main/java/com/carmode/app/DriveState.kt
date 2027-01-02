@@ -31,6 +31,11 @@ object DriveState {
     /** 깜빡이 소리가 들린 뒤 이 시각까지는 차선경고를 하지 않음 */
     @Volatile var turnSignalUntil = 0L
     @Volatile var turnDetectOn = false
+    /** 앞차 인식 결과 (vehiclesTime 이후 0.8초 동안만 유효) */
+    @Volatile var vehicles: List<Vehicle> = emptyList()
+    @Volatile var vehiclesTime = 0L
+    /** 자동 시험용: 가짜 앞차를 고정해서 보여줌 */
+    @Volatile var demoCars = false
     @Volatile var showPreview = false
     @Volatile var preview: Bitmap? = null
 
