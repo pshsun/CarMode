@@ -200,7 +200,7 @@ class DriveActivity : Activity() {
         bar.background = bg
 
         fun toggle(t: TextView, label: String, on: Boolean) {
-            t.text = label + if (on) "   ●ON" else "   ○OFF"
+            t.text = label + if (on) "  ON" else "  OFF"
             if (on) { t.background = pill(main, main); t.setTextColor(Color.BLACK) }
             else { t.background = pill(Color.TRANSPARENT, grayLine); t.setTextColor(grayText) }
         }

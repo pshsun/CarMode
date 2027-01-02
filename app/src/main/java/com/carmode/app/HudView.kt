@@ -159,7 +159,7 @@ class HudView(c: Context) : View(c) {
         drawLanePanel(canvas, w, h, u, now, warn, blink)
 
         // ── 카메라 보기 (차선 인식 확인용)
-        box.set(w * 0.03f, h * 0.27f, w * 0.27f, h * 0.70f)
+        box.set(w * 0.03f, h * 0.25f, w * 0.25f, h * 0.64f)
         val pv = DriveState.preview
         if (DriveState.showPreview && pv != null) drawPreview(canvas, pv)
 
