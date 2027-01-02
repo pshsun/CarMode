@@ -35,6 +35,10 @@ import java.util.Locale
 /** 설정 화면 (화면 구성은 코드로만 만들어 별도 레이아웃 파일이 없습니다) */
 class MainActivity : Activity() {
 
+    companion object {
+        private const val REQ_CAMERA_CSV = 20
+    }
+
     private lateinit var root: LinearLayout
     private val admin by lazy { ComponentName(this, AdminReceiver::class.java) }
 
@@ -229,6 +233,38 @@ class MainActivity : Activity() {
             build()
         }
 
+        label("제한속도 · 단속카메라", 16f, true)
+        toggle("도로 제한속도 표시 (인터넷 사용)", Prefs.bool(me, "osm_limit", true)) { Prefs.putBool(me, "osm_limit", it) }
+        toggle("단속카메라 알림", Prefs.bool(me, "cam_alert", true)) { Prefs.putBool(me, "cam_alert", it) }
+        toggle("카메라 알림음 · 과속 경고음", Prefs.bool(me, "speed_beep", true)) { Prefs.putBool(me, "speed_beep", it) }
+        val camN = SpeedLimit.cameraCount(me)
+        label(
+            if (camN > 0) "단속카메라 자료: ${camN}개 불러옴"
+            else "단속카메라 자료: 없음 — 아래 순서로 한 번만 불러오세요.",
+            14f, camN == 0,
+        )
+        label(
+            "① '공공데이터포털 열기'를 눌러 '전국무인교통단속카메라표준데이터' 페이지에서 CSV를 내려받습니다.\n" +
+                "② '단속카메라 CSV 불러오기'를 눌러 내려받은 파일을 고릅니다. (반년마다 새로 받으면 좋아요)",
+            13f,
+        )
+        row(
+            button("공공데이터포털 열기") {
+                open(Intent(Intent.ACTION_VIEW, Uri.parse("https://www.data.go.kr/data/15028200/standard.do")))
+            },
+            button("단속카메라 CSV 불러오기") {
+                try {
+                    startActivityForResult(
+                        Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("*/*"),
+                        REQ_CAMERA_CSV,
+                    )
+                } catch (e: Exception) {
+                    toast("파일 선택 화면을 열 수 없어요")
+                }
+            },
+        )
+        label("도로 제한속도: © OpenStreetMap 기여자. 없는 도로도 많아요. 카메라 제한속도가 우선이에요.", 12f)
+
         label("블랙박스", 16f, true)
         toggle("블랙박스 녹화", Prefs.recEnabled(me)) { on -> Prefs.putBool(me, "rec_enabled", on); DriveService.reload(me) }
         toggle("소리도 녹음", Prefs.recAudio(me)) { on ->
@@ -255,6 +291,24 @@ class MainActivity : Activity() {
                 "보조 기능일 뿐이니 의지하지 마세요.",
             13f,
         )
+    }
+
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode != REQ_CAMERA_CSV || resultCode != RESULT_OK) return
+        val uri = data?.data ?: return
+        toast("단속카메라 자료를 불러오는 중…")
+        Thread {
+            val msg = try {
+                "단속카메라 ${SpeedLimit.importCsv(this, uri)}개를 불러왔어요"
+            } catch (e: Exception) {
+                e.message ?: "불러오지 못했어요"
+            }
+            runOnUiThread {
+                toast(msg)
+                build()
+            }
+        }.start()
     }
 
     private fun notifAccess(): Boolean {

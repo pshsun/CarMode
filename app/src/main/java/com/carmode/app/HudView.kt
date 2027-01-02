@@ -45,8 +45,8 @@ class HudView(c: Context) : View(c) {
     private var destKey = ""
     private var destName = ""
 
-    private fun dim(col: Int) = Color.rgb(
-        (Color.red(col) * 0.2f).toInt(), (Color.green(col) * 0.2f).toInt(), (Color.blue(col) * 0.2f).toInt()
+    private fun dim(col: Int, f: Float = 0.2f) = Color.rgb(
+        (Color.red(col) * f).toInt(), (Color.green(col) * f).toInt(), (Color.blue(col) * f).toInt()
     )
 
     override fun onDraw(canvas: Canvas) {
@@ -58,7 +58,7 @@ class HudView(c: Context) : View(c) {
 
         val ci = Prefs.hudColor(context).coerceIn(0, PALETTE.size - 1)
         main = PALETTE[ci]
-        ghost = dim(main)
+        ghost = dim(main, 0.09f)  // 꺼진 자리 888은 아주 희미하게
 
         val now = System.currentTimeMillis()
         val blink = (now / 300) % 2 == 0L
@@ -92,7 +92,31 @@ class HudView(c: Context) : View(c) {
         val ss = u * 0.44f
         val spd = DriveState.speedKmh.roundToInt().coerceIn(0, 999)
         text(canvas, "888", sx, sy, ss, ghost, mono, Paint.Align.CENTER)
-        text(canvas, String.format(Locale.US, "%3d", spd), sx, sy, ss, if (warn) red else main, mono, Paint.Align.CENTER)
+        val lim = DriveState.limitKmh
+        val over = lim > 0 && DriveState.speedKmh > lim
+        text(canvas, String.format(Locale.US, "%3d", spd), sx, sy, ss, if (warn || over) red else main, mono, Paint.Align.CENTER)
+
+        // ── 제한속도 표지판 + 단속카메라 거리 (위 가운데)
+        if (lim > 0) {
+            val cx = w * 0.41f
+            val cy = h * 0.15f
+            val r = u * 0.105f
+            p.style = Paint.Style.FILL
+            p.color = Color.WHITE
+            canvas.drawCircle(cx, cy, r, p)
+            p.style = Paint.Style.STROKE
+            p.strokeWidth = r * 0.2f
+            p.color = red
+            canvas.drawCircle(cx, cy, r * 0.9f, p)
+            val ls = if (lim >= 100) r * 0.78f else r * 0.95f
+            text(canvas, lim.toString(), cx, cy + ls * 0.36f, ls, Color.BLACK, bold, Paint.Align.CENTER)
+            val cd = DriveState.camDistM
+            if (cd >= 0) {
+                val near = cd <= 350
+                text(canvas, "단속", cx + r + u * 0.03f, cy - u * 0.005f, u * 0.045f, if (near && blink) red else main, bold, Paint.Align.LEFT)
+                text(canvas, "${cd}m", cx + r + u * 0.03f, cy + u * 0.055f, u * 0.06f, if (near) red else main, mono, Paint.Align.LEFT)
+            }
+        }
         text(canvas, "km/h", w * 0.70f, h * 0.28f, u * 0.07f, main, bold, Paint.Align.RIGHT)
 
         // ── 목적지 한 줄 (속도 밑, 항상)
@@ -105,7 +129,7 @@ class HudView(c: Context) : View(c) {
             dest != null -> "▶ $dest"
             else -> "목적지 없음"
         }
-        singleLine(canvas, line, w * 0.50f, h * 0.81f, w * 0.92f, u * 0.075f, if (dest == null && nav == null) gray else main)
+        singleLine(canvas, line, w * 0.04f, h * 0.81f, w * 0.92f, u * 0.075f, if (dest == null && nav == null) gray else main)
 
         // ── MAX · AVG (이번 주행)
         ring(canvas, w * 0.87f, h * 0.23f, u * 0.12f, DriveState.maxKmh.roundToInt(), "MAX")
@@ -130,6 +154,7 @@ class HudView(c: Context) : View(c) {
             text(canvas, "REC OFF", w * 0.20f, by, bs * 0.8f, gray, mono, Paint.Align.LEFT)
         }
 
+        // ── 차선: 오른쪽 MAX·AVG 양옆에 세로 차선으로 표시
         if (DriveState.ldwActive) {
             val lane = DriveState.lane
             val lc = when {
@@ -142,11 +167,8 @@ class HudView(c: Context) : View(c) {
                 lane.right != null -> green
                 else -> gray
             }
-            text(canvas, "▌", w * 0.36f, by, bs * 1.2f, lc, bold, Paint.Align.CENTER)
-            text(canvas, "LANE", w * 0.40f, by, bs * 0.8f, main, mono, Paint.Align.CENTER)
-            text(canvas, "▐", w * 0.44f, by, bs * 1.2f, rc, bold, Paint.Align.CENTER)
-        } else if (!Prefs.ldwEnabled(context)) {
-            text(canvas, "LANE OFF", w * 0.40f, by, bs * 0.8f, gray, mono, Paint.Align.CENTER)
+            laneLine(canvas, w * 0.775f, h * 0.05f, h * 0.70f, u * 0.022f, lc)
+            laneLine(canvas, w * 0.965f, h * 0.05f, h * 0.70f, u * 0.022f, rc)
         }
 
         if (DriveState.batteryPct >= 0) {
@@ -226,14 +248,27 @@ class HudView(c: Context) : View(c) {
         c.drawText(s, x, y, p)
     }
 
-    /** 한 줄로, 넘치면 … 으로 자름 */
-    private fun singleLine(c: Canvas, s: String, cx: Float, y: Float, maxW: Float, size: Float, color: Int) {
+    /** 한 줄로(왼쪽부터), 넘치면 … 으로 자름 */
+    private fun singleLine(c: Canvas, s: String, x: Float, y: Float, maxW: Float, size: Float, color: Int) {
         p.textSize = size
         p.typeface = bold
         var out = s
         val n = p.breakText(s, true, maxW, null)
         if (n < s.length) out = s.substring(0, (n - 1).coerceAtLeast(1)) + "…"
-        text(c, out, cx, y, size, color, bold, Paint.Align.CENTER)
+        text(c, out, x, y, size, color, bold, Paint.Align.LEFT)
+    }
+
+    /** 점선 세로 차선 */
+    private fun laneLine(c: Canvas, x: Float, top: Float, bottom: Float, thick: Float, color: Int) {
+        p.style = Paint.Style.FILL
+        p.color = color
+        val dash = (bottom - top) / 7f
+        var y = top
+        while (y < bottom) {
+            val y2 = minOf(y + dash * 0.62f, bottom)
+            c.drawRoundRect(RectF(x - thick / 2, y, x + thick / 2, y2), thick / 2, thick / 2, p)
+            y += dash
+        }
     }
 
     private fun ring(c: Canvas, cx: Float, cy: Float, r: Float, value: Int, label: String) {

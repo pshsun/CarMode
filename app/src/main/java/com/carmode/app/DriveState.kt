@@ -31,6 +31,12 @@ object DriveState {
     @Volatile var showPreview = false
     @Volatile var preview: Bitmap? = null
 
+    /** 제한속도 (0 = 모름), 단속카메라까지 거리(m, -1 = 없음) */
+    @Volatile var limitKmh = 0
+    @Volatile var limitFromCam = false
+    @Volatile var camDistM = -1
+    @Volatile var camLimit = 0
+
     @Volatile var navText: String? = null
     @Volatile var navTime = 0L
 

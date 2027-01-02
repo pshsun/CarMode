@@ -281,9 +281,35 @@ class DriveService : LifecycleService() {
         }
         lastLoc = loc
         if (kmh > DriveState.maxKmh) DriveState.maxKmh = kmh
+
+        // 제한속도·단속카메라
+        try { SpeedLimit.onLocation(this, loc, kmh) } catch (e: Exception) { Log.w(TAG, "제한속도", e) }
+        speedAlerts(kmh, now)
         if (now - lastSave > 10_000) {
             lastSave = now
             DriveState.saveTrip(this)
+        }
+    }
+
+    private var camAnnounced = false
+    private var lastOverBeep = 0L
+
+    /** 카메라 600m 안에 들어오면 한 번 알림, 350m 안에서 제한속도를 넘으면 2초마다 경고음 */
+    private fun speedAlerts(kmh: Float, now: Long) {
+        if (!Prefs.bool(this, "speed_beep", true)) return
+        val cd = DriveState.camDistM
+        if (cd < 0) {
+            camAnnounced = false
+            return
+        }
+        if (cd <= 600 && !camAnnounced) {
+            camAnnounced = true
+            try { tone?.startTone(ToneGenerator.TONE_PROP_BEEP, 250) } catch (_: Exception) { }
+        }
+        val lim = DriveState.camLimit
+        if (cd <= 350 && lim > 0 && kmh > lim && now - lastOverBeep > 2000) {
+            lastOverBeep = now
+            try { tone?.startTone(ToneGenerator.TONE_PROP_BEEP2, 400) } catch (_: Exception) { }
         }
     }
 
@@ -292,6 +318,7 @@ class DriveService : LifecycleService() {
             if (SystemClock.elapsedRealtime() - lastFixAt > 5000) {
                 DriveState.gpsFix = false
                 DriveState.speedKmh = 0f
+                DriveState.camDistM = -1
             }
             handler.postDelayed(this, 1000)
         }
