@@ -2,6 +2,9 @@ package com.carmode.app
 
 import android.Manifest
 import android.app.Activity
+import android.graphics.Color
+import android.graphics.Typeface
+import android.graphics.drawable.GradientDrawable
 import android.os.Build
 import android.os.Bundle
 import android.os.Handler
@@ -10,9 +13,9 @@ import android.view.Gravity
 import android.view.MotionEvent
 import android.view.View
 import android.view.WindowManager
-import android.widget.Button
 import android.widget.FrameLayout
 import android.widget.LinearLayout
+import android.widget.TextView
 import android.widget.Toast
 
 /**
@@ -23,6 +26,13 @@ class DriveActivity : Activity() {
 
     private lateinit var hud: HudView
     private lateinit var bar: LinearLayout
+    private lateinit var recBtn: TextView
+    private lateinit var ldwBtn: TextView
+    private lateinit var colorBtn: TextView
+    private lateinit var eventBtn: TextView
+    private lateinit var camBtn: TextView
+    private lateinit var exitBtn: TextView
+    private lateinit var closeBtn: TextView
     private val handler = Handler(Looper.getMainLooper())
     private var touchX = 0f
     private var touchY = 0f
@@ -62,45 +72,31 @@ class DriveActivity : Activity() {
         hud = HudView(this)
         bar = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
-            setBackgroundColor(0xDD111111.toInt())
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(10), dp(10), dp(10), dp(10))
             visibility = View.GONE
         }
-        val recBtn = addBtn("") {}
-        recBtn.text = recLabel()
-        recBtn.setOnClickListener {
-            toggleOption("rec_enabled", Prefs.recEnabled(this))
-            recBtn.text = recLabel()
-            scheduleHide()
-        }
-        val ldwBtn = addBtn("") {}
-        ldwBtn.text = ldwLabel()
-        ldwBtn.setOnClickListener {
-            toggleOption("ldw_enabled", Prefs.ldwEnabled(this))
-            ldwBtn.text = ldwLabel()
-            scheduleHide()
-        }
-        val colorBtn = addBtn("") {}
-        colorBtn.text = colorLabel()
-        colorBtn.setOnClickListener {
+        recBtn = makeBtn { toggleOption("rec_enabled", Prefs.recEnabled(this)) }
+        ldwBtn = makeBtn { toggleOption("ldw_enabled", Prefs.ldwEnabled(this)) }
+        colorBtn = makeBtn {
             Prefs.putInt(this, "hud_color", (Prefs.hudColor(this) + 1) % Prefs.HUD_COLORS.size)
-            colorBtn.text = colorLabel()
             hud.invalidate()
-            scheduleHide()
         }
-        addBtn("이벤트 저장") {
+        eventBtn = makeBtn {
             if (DriveState.recording) DriveService.markEvent(this)
             else Toast.makeText(this, "녹화 중이 아니에요", Toast.LENGTH_SHORT).show()
         }
-        addBtn("카메라 보기") {
+        camBtn = makeBtn {
             DriveState.showPreview = !DriveState.showPreview
             if (!DriveState.showPreview) DriveState.preview = null
             else if (!DriveState.ldwActive) Toast.makeText(this, "차선경고가 꺼져 있어 영상이 없어요", Toast.LENGTH_LONG).show()
         }
-        addBtn("종료") {
+        exitBtn = makeBtn {
             DriveService.stop(this)
             finish()
         }
-        addBtn("닫기") { finish() }
+        closeBtn = makeBtn { finish() }
+        restyle()
 
         val root = FrameLayout(this)
         root.addView(hud, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT))
@@ -112,7 +108,7 @@ class DriveActivity : Activity() {
                 Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL,
             ),
         )
-        // 주행거리 부분을 누르면 ODO/DAY/NOW 전환, 다른 곳을 누르면 버튼 표시
+        // 주행거리를 누르면 ODO/DAY/NOW, 시계를 누르면 12/24시간, 다른 곳을 누르면 버튼 표시
         hud.setOnTouchListener { _, e ->
             if (e.action == MotionEvent.ACTION_DOWN) { touchX = e.x; touchY = e.y }
             false
@@ -120,7 +116,10 @@ class DriveActivity : Activity() {
         hud.setOnClickListener {
             if (hud.isTripArea(touchX, touchY)) {
                 hud.nextTripMode()
+            } else if (hud.isClockArea(touchX, touchY)) {
+                hud.toggleClock()
             } else {
+                restyle()
                 bar.visibility = View.VISIBLE
                 scheduleHide()
             }
@@ -128,10 +127,6 @@ class DriveActivity : Activity() {
         setContentView(root)
         startWithPermissions()
     }
-
-    private fun recLabel() = if (Prefs.recEnabled(this)) "블랙박스 켜짐" else "블랙박스 꺼짐"
-    private fun ldwLabel() = if (Prefs.ldwEnabled(this)) "차선경고 켜짐" else "차선경고 꺼짐"
-    private fun colorLabel() = "색상: " + Prefs.HUD_COLORS[Prefs.hudColor(this).coerceIn(0, Prefs.HUD_COLORS.size - 1)]
 
     /** 블랙박스·차선경고 켜기/끄기: 바로 카메라에 반영 */
     private fun toggleOption(key: String, current: Boolean) {
@@ -142,19 +137,72 @@ class DriveActivity : Activity() {
             return
         }
         if (DriveService.running) DriveService.reload(this) else startService()
-        Toast.makeText(this, if (on) "켰어요" else "껐어요", Toast.LENGTH_SHORT).show()
     }
 
-    private fun addBtn(label: String, onClick: () -> Unit): Button {
-        val b = Button(this)
-        b.text = label
-        b.isAllCaps = false
-        b.setOnClickListener {
+    private fun dp(v: Int) = (v * resources.displayMetrics.density).toInt()
+
+    private fun makeBtn(onClick: () -> Unit): TextView {
+        val t = TextView(this)
+        t.textSize = 15f
+        t.setTypeface(Typeface.DEFAULT_BOLD, Typeface.BOLD)
+        t.gravity = Gravity.CENTER
+        t.setPadding(dp(18), 0, dp(18), 0)
+        t.isClickable = true
+        t.setOnClickListener {
             onClick()
+            restyle()
             scheduleHide()
         }
-        bar.addView(b)
-        return b
+        val lp = LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, dp(48))
+        lp.setMargins(dp(5), 0, dp(5), 0)
+        bar.addView(t, lp)
+        return t
+    }
+
+    private fun pill(fill: Int, stroke: Int): GradientDrawable {
+        val g = GradientDrawable()
+        g.setColor(fill)
+        g.setCornerRadius(dp(24).toFloat())
+        g.setStroke(dp(2), stroke)
+        return g
+    }
+
+    /** 버튼 모양: 켜진 것은 HUD 색으로 꽉 채우고, 꺼진 것은 회색 테두리 */
+    private fun restyle() {
+        val main = HudView.PALETTE[Prefs.hudColor(this).coerceIn(0, HudView.PALETTE.size - 1)]
+        val faint = (main and 0x00FFFFFF) or 0x2E000000
+        val half = (main and 0x00FFFFFF) or 0x66000000
+        val grayLine = Color.rgb(80, 80, 80)
+        val grayText = Color.rgb(150, 150, 150)
+        val red = Color.rgb(255, 80, 70)
+
+        val bg = GradientDrawable()
+        bg.setColor(0xEE101010.toInt())
+        bg.setCornerRadius(dp(34).toFloat())
+        bg.setStroke(dp(1), half)
+        bar.background = bg
+
+        fun toggle(t: TextView, label: String, on: Boolean) {
+            t.text = label + if (on) "  ON" else "  OFF"
+            if (on) { t.background = pill(main, main); t.setTextColor(Color.BLACK) }
+            else { t.background = pill(Color.TRANSPARENT, grayLine); t.setTextColor(grayText) }
+        }
+        fun normal(t: TextView, label: String) {
+            t.text = label
+            t.background = pill(faint, main)
+            t.setTextColor(main)
+        }
+
+        toggle(recBtn, "● 블랙박스", Prefs.recEnabled(this))
+        toggle(ldwBtn, "▮▮ 차선경고", Prefs.ldwEnabled(this))
+        normal(colorBtn, "◐ " + Prefs.HUD_COLORS[Prefs.hudColor(this).coerceIn(0, Prefs.HUD_COLORS.size - 1)])
+        normal(eventBtn, "⚑ 이벤트 저장")
+        if (DriveState.showPreview) { camBtn.text = "◉ 카메라"; camBtn.background = pill(main, main); camBtn.setTextColor(Color.BLACK) }
+        else normal(camBtn, "◉ 카메라")
+        normal(closeBtn, "✕ 닫기")
+        exitBtn.text = "⏻ 종료"
+        exitBtn.background = pill(Color.TRANSPARENT, red)
+        exitBtn.setTextColor(red)
     }
 
     private fun scheduleHide() {

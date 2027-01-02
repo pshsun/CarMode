@@ -208,7 +208,7 @@ class MainActivity : Activity() {
         label("HUD", 16f, true)
         label("글자 색상", 14f)
         radio(Prefs.HUD_COLORS, Prefs.hudColor(me)) { Prefs.putInt(me, "hud_color", it) }
-        label("HUD 오른쪽 위 주행거리를 누르면 ODO(누적) → DAY(오늘) → NOW(이번 주행)로 바뀌어요. " +
+        label("HUD에서 시계를 누르면 12/24시간, 주행거리를 누르면 ODO(누적) → DAY(오늘) → NOW(이번 주행)로 바뀌어요. " +
             String.format(java.util.Locale.US, "현재 ODO %.1f km", Prefs.sp(me).let { Double.fromBits(it.getLong("odo_km", 0.0.toRawBits())) }), 13f)
         addButton("ODO(누적 주행거리) 0으로 초기화") {
             AlertDialog.Builder(me)

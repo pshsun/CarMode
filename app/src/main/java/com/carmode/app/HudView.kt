@@ -38,6 +38,7 @@ class HudView(c: Context) : View(c) {
     private val mono: Typeface = Typeface.create(Typeface.MONOSPACE, Typeface.BOLD)
     private val bold: Typeface = Typeface.DEFAULT_BOLD
     private val hmFmt = SimpleDateFormat("h:mm", Locale.US)
+    private val hm24Fmt = SimpleDateFormat("HH:mm", Locale.US)
     private val ampmFmt = SimpleDateFormat("a", Locale.US)
     private val box = RectF()
 
@@ -66,12 +67,15 @@ class HudView(c: Context) : View(c) {
 
         // ── 시계 (12시간)
         val date = Date(now)
-        val hm = hmFmt.format(date)
+        val c24 = Prefs.bool(context, "clock_24", false)
+        val hm = (if (c24) hm24Fmt else hmFmt).format(date)
         val cs = u * 0.14f
         text(canvas, hm, w * 0.04f, u * 0.17f, cs, main, mono, Paint.Align.LEFT)
-        p.textSize = cs; p.typeface = mono
-        val hmW = p.measureText(hm)
-        text(canvas, ampmFmt.format(date), w * 0.04f + hmW + u * 0.02f, u * 0.17f, u * 0.055f, main, bold, Paint.Align.LEFT)
+        if (!c24) {
+            p.textSize = cs; p.typeface = mono
+            val hmW = p.measureText(hm)
+            text(canvas, ampmFmt.format(date), w * 0.04f + hmW + u * 0.02f, u * 0.17f, u * 0.055f, main, bold, Paint.Align.LEFT)
+        }
 
         // ── 주행거리: 누를 때마다 ODO → DAY → NOW
         val mode = Prefs.int(context, "trip_mode", 0).coerceIn(0, 2)
@@ -101,11 +105,11 @@ class HudView(c: Context) : View(c) {
             dest != null -> "▶ $dest"
             else -> "목적지 없음"
         }
-        singleLine(canvas, line, w * 0.48f, h * 0.79f, w * 0.56f, u * 0.07f, if (dest == null && nav == null) gray else main)
+        singleLine(canvas, line, w * 0.50f, h * 0.81f, w * 0.92f, u * 0.075f, if (dest == null && nav == null) gray else main)
 
         // ── MAX · AVG (이번 주행)
-        ring(canvas, w * 0.87f, h * 0.30f, u * 0.13f, DriveState.maxKmh.roundToInt(), "MAX")
-        ring(canvas, w * 0.87f, h * 0.64f, u * 0.13f, DriveState.avgKmh.roundToInt(), "AVG")
+        ring(canvas, w * 0.87f, h * 0.23f, u * 0.12f, DriveState.maxKmh.roundToInt(), "MAX")
+        ring(canvas, w * 0.87f, h * 0.52f, u * 0.12f, DriveState.avgKmh.roundToInt(), "AVG")
 
         // ── 카메라 보기 (차선 인식 확인용)
         box.set(w * 0.03f, h * 0.27f, w * 0.27f, h * 0.70f)
@@ -153,7 +157,7 @@ class HudView(c: Context) : View(c) {
 
         // ── 알림 문구
         val note = DriveState.recError ?: DriveState.ldwNote
-        if (note != null) text(canvas, note, w * 0.04f, h * 0.865f, u * 0.042f, red, bold, Paint.Align.LEFT)
+        if (note != null) text(canvas, note, w * 0.04f, h * 0.875f, u * 0.042f, red, bold, Paint.Align.LEFT)
 
         if (now < DriveState.eventUntil) {
             text(canvas, "이벤트 영상 보관", w * 0.5f, h * 0.27f, u * 0.08f, red, bold, Paint.Align.CENTER)
@@ -169,6 +173,15 @@ class HudView(c: Context) : View(c) {
             val msg = if (DriveState.laneWarnSide < 0) "◀ 차선 이탈" else "차선 이탈 ▶"
             text(canvas, msg, w * 0.5f, h * 0.27f, u * 0.10f, red, bold, Paint.Align.CENTER)
         }
+    }
+
+    /** 시계 부분(왼쪽 위)을 눌렀는지 */
+    fun isClockArea(x: Float, y: Float) = x < width * 0.36f && y < height * 0.24f
+
+    /** 12시간 ↔ 24시간 */
+    fun toggleClock() {
+        Prefs.putBool(context, "clock_24", !Prefs.bool(context, "clock_24", false))
+        invalidate()
     }
 
     /** 주행거리 표시 부분(오른쪽 위)을 눌렀는지 */

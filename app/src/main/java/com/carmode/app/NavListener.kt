@@ -61,9 +61,22 @@ class NavListener : NotificationListenerService() {
         Prefs.putStr(this, "last_nav_text", all.joinToString(" / "))
         val useful = all.filter { !isGeneric(it) }
         if (useful.isNotEmpty()) {
-            DriveState.navText = useful.joinToString(" · ").take(120)
+            DriveState.navText = pickDestination(useful)
             DriveState.navTime = System.currentTimeMillis()
         }
+    }
+
+    /**
+     * 티맵 알림은 "출발지 > 목적지" 모양이라, 화살표 뒤(마지막) 부분을 목적지로 씁니다.
+     * 화살표가 없으면 첫 번째 쓸만한 글자를 씁니다.
+     */
+    private fun pickDestination(useful: List<String>): String {
+        for (t in useful) {
+            val arrow = listOf(">", "→", "▶", "➔").firstOrNull { t.contains(it) } ?: continue
+            val d = t.substringAfterLast(arrow).trim()
+            if (d.isNotEmpty() && !isGeneric(d)) return d
+        }
+        return useful.first()
     }
 
     private fun collect(v: View, out: (CharSequence?) -> Unit) {
