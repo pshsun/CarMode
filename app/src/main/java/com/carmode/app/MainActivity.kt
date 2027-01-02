@@ -440,7 +440,23 @@ class MainActivity : Activity() {
             ),
             Prefs.openMode(me),
         ) { Prefs.putInt(me, "open_mode", it) }
-        label("구버전 티맵에서 안 되면 아래 형식을 바꿔 보세요. {name} {address} {lat} {lng} 를 쓸 수 있어요.", 13f)
+        label("티맵에 목적지가 안 들어가면: 경로 형식 찾기", 15f, true)
+        label(
+            "티맵 버전마다 목적지를 받는 형식이 달라요. 아래 번호를 하나씩 골라 '서울역으로 시험'을 눌러 보고, " +
+                "티맵 도착지에 서울역이 들어가는 번호로 두세요.",
+            13f,
+        )
+        val cands = Prefs.ROUTE_CANDIDATES
+        val curTpl = Prefs.routeTpl(me)
+        radio(cands.mapIndexed { i, t -> "${i + 1}번  " + t.substringBefore("?") + "?" + t.substringAfter("?").take(28) + "…" }, cands.indexOf(curTpl)) {
+            Prefs.putStr(me, "route_tpl", cands[it])
+            root.post { build() }
+        }
+        addButton("서울역으로 시험 (지금 고른 번호)") {
+            val d = Relay.Dest("서울역", "서울 용산구 한강대로 405", null, 37.5547, 126.9707)
+            if (!Relay.openUri(me, Relay.fill(Prefs.routeTpl(me), d))) toast("이 형식은 티맵이 열지 못해요. 다른 번호를 골라 보세요.")
+        }
+        label("직접 입력 ({name} {address} {lat} {lng} 사용 가능)", 13f)
         textField("경로 안내 주소 형식 (좌표 있을 때)", "route_tpl", Prefs.DEF_ROUTE, Prefs.DEF_ROUTE)
         textField("검색 주소 형식 (좌표 없을 때)", "search_tpl", Prefs.DEF_SEARCH, Prefs.DEF_SEARCH)
 

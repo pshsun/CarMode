@@ -287,6 +287,8 @@ object Relay {
 
     fun openUri(c: Context, uri: String): Boolean {
         val i = Intent(Intent.ACTION_VIEW, Uri.parse(uri)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        // geo: 주소는 여러 지도 앱이 받으므로 내비 앱으로 지정
+        if (uri.startsWith("geo:")) i.setPackage(Prefs.navPkg(c))
         return try {
             c.startActivity(i); true
         } catch (e: Exception) {

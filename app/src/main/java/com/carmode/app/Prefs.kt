@@ -12,6 +12,16 @@ object Prefs {
 
     const val DEF_ROUTE = "tmap://route?rGoName={name}&rGoX={lng}&rGoY={lat}"
     const val DEF_SEARCH = "tmap://search?name={name}"
+
+    /** 티맵 버전마다 다른 경로 안내 주소 형식 (구버전 대비 후보) */
+    val ROUTE_CANDIDATES = listOf(
+        "tmap://route?rGoName={name}&rGoX={lng}&rGoY={lat}",
+        "tmap://route?goalname={name}&goalx={lng}&goaly={lat}",
+        "tmap://?rGoName={name}&rGoX={lng}&rGoY={lat}",
+        "tmap://route?goalName={name}&goalX={lng}&goalY={lat}",
+        "tmap://route?rGoName={name}&rGoX={lng}&rGoY={lat}&rSOpt=0",
+        "geo:{lat},{lng}?q={lat},{lng}({name})",
+    )
     const val DEF_NAV = "com.skt.tmap.ku"
 
     fun sp(c: Context): SharedPreferences =
