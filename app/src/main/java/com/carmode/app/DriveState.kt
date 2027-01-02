@@ -45,6 +45,7 @@ object DriveState {
     /** 저장된 ODO·DAY를 불러오고, 이번 주행(NOW·최고·평균)은 0부터 시작 */
     fun startDrive(c: Context) {
         val sp = Prefs.sp(c)
+        clearTestDestination(c)
         odoKm = Double.fromBits(sp.getLong("odo_km", 0.0.toRawBits()))
         dayDate = sp.getString("day_date", "") ?: ""
         dayKm = if (dayDate == today()) Double.fromBits(sp.getLong("day_km", 0.0.toRawBits())) else 0.0
@@ -67,6 +68,17 @@ object DriveState {
             .putLong("day_km", dayKm.toRawBits())
             .putString("day_date", dayDate)
             .apply()
+    }
+
+    /** 설정 화면의 '테스트 목적지(서울역)'가 남아 있으면 지움 */
+    fun clearTestDestination(c: Context) {
+        val sp = Prefs.sp(c)
+        for (k in listOf("pending", "last_dest")) {
+            val t = sp.getString("${k}_text", "") ?: ""
+            if (t.startsWith("서울역\n서울 용산구 한강대로 405")) {
+                sp.edit().remove("${k}_text").putLong("${k}_id", 0).apply()
+            }
+        }
     }
 
     fun resetOdo(c: Context) {

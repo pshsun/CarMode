@@ -94,14 +94,14 @@ class HudView(c: Context) : View(c) {
         // ── 목적지 한 줄 (속도 밑, 항상)
         val dest = destination()
         val navAge = now - DriveState.navTime
-        val nav = DriveState.navText?.lineSequence()?.firstOrNull()?.trim()?.takeIf { it.isNotEmpty() && navAge < 60_000 }
+        val nav = DriveState.navText?.trim()?.takeIf { it.isNotEmpty() && navAge < 30 * 60_000L }
+        // 티맵 안내 글자가 있으면 그것을, 없으면 폰에서 공유한 목적지를 보여줌
         val line = when {
-            dest != null && nav != null -> "▶ $dest · $nav"
+            nav != null -> "▶ $nav"
             dest != null -> "▶ $dest"
-            nav != null -> nav
             else -> "목적지 없음"
         }
-        singleLine(canvas, line, w * 0.48f, h * 0.79f, w * 0.56f, u * 0.075f, if (dest == null && nav == null) gray else main)
+        singleLine(canvas, line, w * 0.48f, h * 0.79f, w * 0.56f, u * 0.07f, if (dest == null && nav == null) gray else main)
 
         // ── MAX · AVG (이번 주행)
         ring(canvas, w * 0.87f, h * 0.30f, u * 0.13f, DriveState.maxKmh.roundToInt(), "MAX")

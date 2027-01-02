@@ -219,7 +219,15 @@ class MainActivity : Activity() {
         }
         boolToggle("HUD 화면 최대 밝기", "hud_bright", true)
         val nav = Prefs.str(me, "last_nav_text", "")
-        label(if (nav.isEmpty()) "티맵 안내: 아직 읽은 내용 없음" else "티맵 안내 마지막 내용: $nav", 13f)
+        label(if (nav.isEmpty()) "티맵 알림에서 읽은 글자: 아직 없음 (티맵 길안내를 켜고 다시 보세요)" else "티맵 알림에서 읽은 글자: $nav", 13f)
+            .setTextIsSelectable(true)
+        addButton("HUD 목적지 지우기") {
+            Prefs.sp(me).edit().remove("pending_text").putLong("pending_id", 0)
+                .remove("last_dest_text").putLong("last_dest_id", 0).apply()
+            DriveState.navText = null
+            toast("지웠어요")
+            build()
+        }
 
         label("블랙박스", 16f, true)
         toggle("블랙박스 녹화", Prefs.recEnabled(me)) { on -> Prefs.putBool(me, "rec_enabled", on); DriveService.reload(me) }

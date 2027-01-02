@@ -3,25 +3,74 @@ package com.carmode.app
 import android.app.Notification
 import android.service.notification.NotificationListenerService
 import android.service.notification.StatusBarNotification
+import android.view.View
+import android.view.ViewGroup
+import android.widget.FrameLayout
+import android.widget.TextView
 
 /**
- * 내비(기본 티맵)가 띄우는 알림의 글자를 읽어 HUD에 보여줍니다.
- * 내비가 알림에 글자를 넣지 않으면(그림만 쓰면) 아무것도 표시되지 않습니다.
+ * 내비(기본 티맵) 알림에서 글자를 모아 HUD에 보여줍니다.
+ * 일반 알림 글자뿐 아니라, 티맵처럼 직접 꾸민 알림 화면 속 글자까지 읽습니다.
+ * "경로주행" 같은 뻔한 제목은 빼고, 남은 글자(목적지·남은 거리·회전 안내 등)를 한 줄로 만듭니다.
  */
 class NavListener : NotificationListenerService() {
 
+    companion object {
+        private val GENERIC = setOf(
+            "경로주행", "경로주행중", "경로안내", "경로안내중", "길안내", "길안내중", "안내중", "주행중",
+            "tmap", "티맵", "tmap경로주행", "tmap내비", "tmap주행중",
+        )
+
+        fun isGeneric(s: String): Boolean {
+            val n = s.replace(" ", "").replace("-", "").lowercase()
+            return n.length <= 1 || n in GENERIC
+        }
+    }
+
     override fun onNotificationPosted(sbn: StatusBarNotification) {
         if (sbn.packageName != Prefs.navPkg(this)) return
-        val ex = sbn.notification.extras ?: return
-        val title = ex.getCharSequence(Notification.EXTRA_TITLE)?.toString()?.trim()
-        val big = ex.getCharSequence(Notification.EXTRA_BIG_TEXT)?.toString()?.trim()
-        val text = ex.getCharSequence(Notification.EXTRA_TEXT)?.toString()?.trim()
-        val body = if (!big.isNullOrEmpty()) big else text
-        val msg = listOfNotNull(title, body).filter { it.isNotEmpty() }.joinToString("\n")
-        if (msg.isNotEmpty()) {
-            DriveState.navText = msg
+        val n = sbn.notification ?: return
+        val texts = LinkedHashSet<String>()
+        fun add(cs: CharSequence?) {
+            cs?.toString()?.split("\n")?.map { it.trim() }?.filter { it.isNotEmpty() }?.forEach { texts.add(it) }
+        }
+
+        n.extras?.let { ex ->
+            add(ex.getCharSequence(Notification.EXTRA_TITLE))
+            add(ex.getCharSequence(Notification.EXTRA_TITLE_BIG))
+            add(ex.getCharSequence(Notification.EXTRA_TEXT))
+            add(ex.getCharSequence(Notification.EXTRA_BIG_TEXT))
+            add(ex.getCharSequence(Notification.EXTRA_SUB_TEXT))
+            add(ex.getCharSequence(Notification.EXTRA_INFO_TEXT))
+            add(ex.getCharSequence(Notification.EXTRA_SUMMARY_TEXT))
+            ex.getCharSequenceArray(Notification.EXTRA_TEXT_LINES)?.forEach { add(it) }
+        }
+        add(n.tickerText)
+
+        // 직접 꾸민 알림 화면(RemoteViews) 속 글자
+        @Suppress("DEPRECATION")
+        val rv = n.bigContentView ?: n.contentView
+        if (rv != null) {
+            try {
+                val v = rv.apply(this, FrameLayout(this))
+                collect(v) { add(it) }
+            } catch (_: Exception) { }
+        }
+
+        val all = texts.toList()
+        Prefs.putStr(this, "last_nav_text", all.joinToString(" / "))
+        val useful = all.filter { !isGeneric(it) }
+        if (useful.isNotEmpty()) {
+            DriveState.navText = useful.joinToString(" · ").take(120)
             DriveState.navTime = System.currentTimeMillis()
-            Prefs.putStr(this, "last_nav_text", msg)
+        }
+    }
+
+    private fun collect(v: View, out: (CharSequence?) -> Unit) {
+        if (v is TextView) {
+            out(v.text)
+        } else if (v is ViewGroup) {
+            for (i in 0 until v.childCount) collect(v.getChildAt(i), out)
         }
     }
 
