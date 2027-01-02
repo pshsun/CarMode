@@ -62,7 +62,7 @@ shot 22_hud_after 1
 adb shell am start -W -n $PKG/.MainActivity --activity-clear-top --activity-single-top --es open hud --ez demo_cars true > /dev/null
 sleep 2
 shot 23_hud_cars 2
-if adb logcat -d | grep -q "차량 인식 준비됨"; then log "차량 인식 모델 OK"; else log "차량 인식 모델 못 읽음"; adb logcat -d | grep -A6 "켜지 못했어요" | head -14 >> $R; fi
+if adb logcat -d | grep -q "차량 인식 준비됨"; then log "차량 인식 모델 OK"; else log "차량 인식 모델 못 읽음 (x86 에뮬레이터는 미지원, 실제 폰 ARM에서만 동작)"; adb logcat -d | grep -A6 "켜지 못했어요" | head -14 >> $R; fi
 
 # 3) 녹화 파일
 adb shell ls -la /sdcard/Android/data/$PKG/files/Movies/CarMode/normal/ > $OUT/recordings.txt 2>&1

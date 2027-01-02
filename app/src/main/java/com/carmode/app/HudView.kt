@@ -403,11 +403,13 @@ class HudView(c: Context) : View(c) {
         val nearest = list.filter { it.lane == 0 }.minByOrNull { it.distM }
         // 먼 차부터 그려서 가까운 차가 위에 오게
         for (v in list.sortedByDescending { it.distM }) {
-            val k = v.distM / (v.distM + 18f)              // 0 가까움 ~ 1 멂
-            val yb = myTop - h * 0.015f - (myTop - h * 0.015f - top) * k
-            val half = laneX(1, yb) - cx
-            val cw = half * 1.2f * (VehicleGeom.widthM(v.kind) / 1.8f).coerceIn(0.55f, 1.3f)
-            val ch = cw * CAR_RATIO * (if (v.kind == "truck" || v.kind == "bus") 1.5f else 1f)
+            val k = v.distM / (v.distM + 30f)              // 0 가까움 ~ 1 멂
+            val near = myTop - h * 0.015f
+            val half = laneX(1, near - (near - top) * k) - cx
+            // 멀수록 도로보다 더 빨리 작아지게 (원근감)
+            val cw = half * 1.2f * (1f - 0.55f * k) * (VehicleGeom.widthM(v.kind) / 1.8f).coerceIn(0.55f, 1.3f)
+            val ch = cw * CAR_RATIO * (if (v.kind == "truck" || v.kind == "bus") 1.4f else 1f)
+            val yb = maxOf(near - (near - top) * k, top + ch)
             val inLane = (v.lateralM - v.lane * VehicleGeom.LANE_W) / VehicleGeom.LANE_W  // 차로 안 위치 -0.5~0.5
             var x = cx + (v.lane + inLane * 0.6f) * half * 2f
             x = x.coerceIn(laneX(-3, yb) + cw / 2f, maxOf(laneX(-3, yb) + cw / 2f, laneX(3, yb) - cw / 2f))
@@ -419,7 +421,7 @@ class HudView(c: Context) : View(c) {
             }
             drawCar(c, x, yb - ch / 2f, cw, ch, col)
             if (v === nearest) {
-                text(c, "${v.distM.roundToInt()}m", x - cw * 0.75f, yb - ch * 0.35f, u * 0.035f, col, bold, Paint.Align.RIGHT)
+                text(c, "${v.distM.roundToInt()}m", x, yb + u * 0.04f, u * 0.035f, col, bold, Paint.Align.CENTER)
             }
         }
     }
