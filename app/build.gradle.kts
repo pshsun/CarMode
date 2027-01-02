@@ -11,8 +11,10 @@ android {
         applicationId = "com.carmode.app"
         minSdk = 26
         targetSdk = 35
-        versionCode = 1
-        versionName = "1.0"
+        // GitHub 빌드 번호로 버전을 올려서, 앱 안 업데이트가 새 버전을 알아보게 함
+        val build = (System.getenv("BUILD_NUMBER") ?: "1").toInt()
+        versionCode = build
+        versionName = "1.$build"
     }
 
     // 항상 같은 서명키로 빌드해서, 새 버전을 지우지 않고 덮어 설치할 수 있게 합니다.
@@ -42,6 +44,9 @@ android {
     kotlinOptions {
         jvmTarget = "17"
     }
+    testOptions {
+        unitTests.isReturnDefaultValues = true
+    }
 }
 
 dependencies {
@@ -52,4 +57,5 @@ dependencies {
     implementation("androidx.camera:camera-video:$camerax")
     implementation("androidx.lifecycle:lifecycle-service:2.8.7")
     implementation("androidx.core:core:1.13.1")
+    testImplementation("junit:junit:4.13.2")
 }

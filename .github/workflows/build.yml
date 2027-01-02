@@ -2,11 +2,18 @@ name: APK 빌드
 
 on:
   push:
+    branches: [main]
   workflow_dispatch:
+
+permissions:
+  contents: write
 
 jobs:
   build:
     runs-on: ubuntu-latest
+    timeout-minutes: 45
+    env:
+      BUILD_NUMBER: ${{ github.run_number }}
     steps:
       - uses: actions/checkout@v4
 
@@ -19,10 +26,58 @@ jobs:
         with:
           gradle-version: "8.10.2"
 
-      - name: Build
-        run: gradle assembleDebug --no-daemon --stacktrace
+      - name: 빌드 + 단위 테스트
+        run: gradle assembleDebug testDebugUnitTest --no-daemon --stacktrace
+
+      - name: APK 이름 정리
+        run: cp app/build/outputs/apk/debug/app-debug.apk CarMode.apk
 
       - uses: actions/upload-artifact@v4
         with:
           name: CarMode-apk
-          path: app/build/outputs/apk/debug/app-debug.apk
+          path: CarMode.apk
+
+      - name: 에뮬레이터 준비 (KVM)
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+
+      - name: 에뮬레이터에서 실제 실행 테스트
+        id: smoke
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 34
+          arch: x86_64
+          target: google_apis
+          profile: pixel_6
+          disable-animations: true
+          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim -camera-back emulated
+          script: bash ci/smoke.sh
+
+      # 테스트 화면을 ci-results 브랜치에 올려, 사람이 확인할 수 있게 함 (체크아웃 기본 권한 사용)
+      - name: 테스트 화면 올리기
+        if: always()
+        run: |
+          mkdir -p ci-out
+          echo "build ${{ github.run_number }} ${{ github.sha }} smoke=${{ steps.smoke.outcome }}" > ci-out/BUILD.txt
+          git config user.name "carmode-ci"
+          git config user.email "carmode-ci@users.noreply.github.com"
+          git worktree add --detach /tmp/ci
+          cd /tmp/ci
+          git checkout -q --orphan ci-results
+          git rm -rfq .
+          cp -r "$GITHUB_WORKSPACE/ci-out/." .
+          git add -A
+          git commit -qm "CI #${{ github.run_number }}"
+          git push -qf origin ci-results
+
+      - name: 릴리스 (고정 다운로드 링크)
+        if: success()
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "v${{ github.run_number }}" CarMode.apk \
+            --title "카모드 1.${{ github.run_number }}" \
+            --notes "고정 링크: https://github.com/${{ github.repository }}/releases/latest/download/CarMode.apk" \
+            --latest
