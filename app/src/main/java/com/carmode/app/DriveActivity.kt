@@ -2,6 +2,7 @@ package com.carmode.app
 
 import android.Manifest
 import android.app.Activity
+import android.content.Intent
 import android.graphics.Color
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
@@ -32,6 +33,7 @@ class DriveActivity : Activity() {
     private lateinit var eventBtn: TextView
     private lateinit var camBtn: TextView
     private lateinit var exitBtn: TextView
+    private lateinit var settingsBtn: TextView
     private lateinit var closeBtn: TextView
     private val handler = Handler(Looper.getMainLooper())
     private var touchX = 0f
@@ -90,6 +92,9 @@ class DriveActivity : Activity() {
             DriveState.showPreview = !DriveState.showPreview
             if (!DriveState.showPreview) DriveState.preview = null
             else if (!DriveState.ldwActive) Toast.makeText(this, "차선경고가 꺼져 있어 영상이 없어요", Toast.LENGTH_LONG).show()
+        }
+        settingsBtn = makeBtn {
+            startActivity(Intent(this, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_REORDER_TO_FRONT))
         }
         exitBtn = makeBtn {
             DriveService.stop(this)
@@ -199,6 +204,7 @@ class DriveActivity : Activity() {
         normal(eventBtn, "⚑ 이벤트 저장")
         if (DriveState.showPreview) { camBtn.text = "◉ 카메라"; camBtn.background = pill(main, main); camBtn.setTextColor(Color.BLACK) }
         else normal(camBtn, "◉ 카메라")
+        normal(settingsBtn, "⚙ 설정")
         normal(closeBtn, "✕ 닫기")
         exitBtn.text = "⏻ 종료"
         exitBtn.background = pill(Color.TRANSPARENT, red)
