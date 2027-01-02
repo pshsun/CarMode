@@ -56,6 +56,44 @@ object Relay {
             .apply()
     }
 
+    // ---------- 태블릿 → 폰: 티맵 남은 거리·도착 시각 ----------
+
+    private fun b64(s: String?) = Base64.encodeToString((s ?: "").toByteArray(Charsets.UTF_8), Base64.NO_WRAP)
+    private fun unb64(s: String) = String(Base64.decode(s, Base64.NO_WRAP), Charsets.UTF_8)
+
+    /** 태블릿에서 폰으로 보냄: NAV <남은km> <도착시각> <목적지> */
+    fun pushNav(c: Context, info: TmapParse.Info, dest: String?) {
+        val found = findPhone(c) ?: return
+        val (net, host) = found
+        try {
+            val sock: Socket = net?.socketFactory?.createSocket() ?: Socket()
+            sock.use { s ->
+                s.connect(InetSocketAddress(host, PORT), 2000)
+                s.soTimeout = 3000
+                val line = "NAV ${info.remainKm} ${b64(info.eta)} ${b64(dest)}\n"
+                s.getOutputStream().apply { write(line.toByteArray(Charsets.UTF_8)); flush() }
+                BufferedReader(InputStreamReader(s.getInputStream(), Charsets.UTF_8)).readLine()
+            }
+        } catch (e: Exception) {
+            Log.w(TAG, "티맵 정보 보내기 실패", e)
+        }
+    }
+
+    /** 폰에서 받음 */
+    fun receiveNav(line: String) {
+        val p = line.trim().split(" ")
+        if (p.size < 2) return
+        val km = p[1].toDoubleOrNull() ?: return
+        val eta = p.getOrNull(2)?.let { unb64(it) }?.ifEmpty { null }
+        val dest = p.getOrNull(3)?.let { unb64(it) }?.ifEmpty { null }
+        NavInfo.update(TmapParse.Info(km, eta), fromTablet = true)
+        // 폰에 티맵 길안내가 없으면 태블릿의 목적지를 씀
+        if (dest != null && (DriveState.navText == null || System.currentTimeMillis() - DriveState.navTime > 60_000)) {
+            DriveState.navText = dest
+            DriveState.navTime = System.currentTimeMillis()
+        }
+    }
+
     // ---------- 태블릿 쪽 ----------
 
     fun findPhone(c: Context): Pair<Network?, String>? {
@@ -241,6 +279,11 @@ class RelayServer(private val ctx: Context) {
                 s.soTimeout = 5000
                 val line = BufferedReader(InputStreamReader(s.getInputStream(), Charsets.UTF_8))
                     .readLine() ?: ""
+                if (line.startsWith("NAV ")) {
+                    Relay.receiveNav(line)
+                    s.getOutputStream().apply { write("OK\n".toByteArray(Charsets.UTF_8)); flush() }
+                    return@use
+                }
                 val sp = Prefs.sp(ctx)
                 val id = sp.getLong("pending_id", 0)
                 val text = sp.getString("pending_text", "") ?: ""

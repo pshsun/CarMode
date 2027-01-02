@@ -235,6 +235,20 @@ class MainActivity : Activity() {
             build()
         }
 
+        label("남은 거리 · 도착 시간", 16f, true)
+        permRow("접근성 '카모드 티맵 정보 읽기' 켜기", accessibilityOn()) {
+            open(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
+        }
+        label(
+            "티맵 화면의 '도착 69km 오후 6:49'를 읽어 HUD 목적지 밑에 보여줘요. 티맵 화면의 글자만 읽어요.\n" +
+                "• 폰: 티맵이 화면에 보일 때 읽고, 그 뒤엔 달린 거리만큼 줄여 가요.\n" +
+                "• 태블릿: 티맵을 띄워 두면 계속 읽어서 폰 HUD로 보내요 (태블릿에도 켜 주세요).\n" +
+                "켜지지 않으면: 설정 → 애플리케이션 → 카모드 → 오른쪽 위 ⋮ → '제한된 설정 허용' 후 다시 켜세요.",
+            13f,
+        )
+        val tm = Prefs.str(me, "last_tmap_read", "")
+        label(if (tm.isEmpty()) "티맵에서 읽은 값: 아직 없음" else "티맵에서 읽은 값: $tm", 13f)
+
         label("제한속도 · 단속카메라", 16f, true)
         toggle("도로 제한속도 표시 (인터넷 사용)", Prefs.bool(me, "osm_limit", true)) { Prefs.putBool(me, "osm_limit", it) }
         toggle("단속카메라 알림", Prefs.bool(me, "cam_alert", true)) { Prefs.putBool(me, "cam_alert", it) }
@@ -330,6 +344,11 @@ class MainActivity : Activity() {
                 build()
             }
         }.start()
+    }
+
+    private fun accessibilityOn(): Boolean {
+        val s = Settings.Secure.getString(contentResolver, "enabled_accessibility_services") ?: return false
+        return s.contains(packageName)
     }
 
     private fun notifAccess(): Boolean {

@@ -135,6 +135,7 @@ class NavListener : NotificationListenerService() {
             DriveState.navText = null
             DriveState.navInfo = null
             hudDest = null  // 길안내 끝 → 다음 길안내 때 다시 띄움
+            if (!NavInfo.fromTablet) NavInfo.clear()
             handler.removeCallbacksAndMessages(null)
         }
     }

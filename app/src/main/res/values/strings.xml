@@ -1,0 +1,4 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="tmap_reader_desc">티맵 화면에 보이는 남은 거리와 도착 시간만 읽어 카모드 HUD에 보여줍니다. 다른 앱의 화면은 읽지 않습니다.</string>
+</resources>

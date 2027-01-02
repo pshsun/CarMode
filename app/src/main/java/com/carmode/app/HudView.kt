@@ -131,7 +131,8 @@ class HudView(c: Context) : View(c) {
         }
         singleLine(canvas, line, w * 0.04f, h * 0.80f, w * 0.70f, u * 0.058f, if (dest == null && nav == null) gray else main, bold)
         // 남은 거리 · 도착 시간 (티맵 알림에 있을 때)
-        val info = DriveState.navInfo?.takeIf { navAge < 30 * 60_000L }
+        // 접근성으로 읽은 티맵 값(폰·태블릿)을 먼저, 없으면 알림에서 찾은 값
+        val info = NavInfo.text() ?: DriveState.navInfo?.takeIf { navAge < 30 * 60_000L }
         if (info != null) singleLine(canvas, "   $info", w * 0.04f, h * 0.865f, w * 0.70f, u * 0.048f, dim(main, 0.75f), mono)
 
         // ── 오른쪽 주행 패널: 원근 차선 + 내 차 + MAX·AVG
