@@ -91,10 +91,18 @@ class HudView(c: Context) : View(c) {
         val sy = h * 0.64f
         val ss = u * 0.44f
         val spd = DriveState.speedKmh.roundToInt().coerceIn(0, 999)
-        text(canvas, "888", sx, sy, ss, ghost, mono, Paint.Align.CENTER)
         val lim = DriveState.limitKmh
         val over = lim > 0 && DriveState.speedKmh > lim
-        text(canvas, String.format(Locale.US, "%3d", spd), sx, sy, ss, if (warn || over) red else main, mono, Paint.Align.CENTER)
+        // 숫자마다 '8' 너비의 칸을 잡아 꺼진 888과 정확히 겹치게
+        p.textSize = ss; p.typeface = mono
+        val cell = p.measureText("8")
+        val digits = spd.toString().padStart(3, ' ')
+        for (i in 0 until 3) {
+            val cx = sx + (i - 1) * cell
+            text(canvas, "8", cx, sy, ss, ghost, mono, Paint.Align.CENTER)
+            val ch = digits[i]
+            if (ch != ' ') text(canvas, ch.toString(), cx, sy, ss, if (warn || over) red else main, mono, Paint.Align.CENTER)
+        }
 
         // ── 제한속도 표지판 + 단속카메라 거리 (위 가운데)
         if (lim > 0) {

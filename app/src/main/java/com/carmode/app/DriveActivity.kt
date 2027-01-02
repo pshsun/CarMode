@@ -217,7 +217,7 @@ class DriveActivity : Activity() {
         else normal(camBtn, "◉ 카메라")
         normal(settingsBtn, "⚙ 설정")
         normal(closeBtn, "✕ 닫기")
-        exitBtn.text = "⏻ 종료"
+        exitBtn.text = "■ 종료"
         exitBtn.background = pill(Color.TRANSPARENT, red)
         exitBtn.setTextColor(red)
     }
