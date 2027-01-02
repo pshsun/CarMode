@@ -54,7 +54,14 @@ for i in $(seq 1 20); do
 done
 shot 20_hud 2
 adb shell input tap 1200 540
-shot 21_hud_buttons 2
+sleep 1
+for t in 1 2 3; do
+  adb shell uiautomator dump /sdcard/u.xml > /dev/null 2>&1
+  if adb shell cat /sdcard/u.xml | grep -q "주행 종료"; then log "HUD 버튼 보임"; break; fi
+  log "HUD 버튼 안 보임 → 다시 누름 ($t)"
+  adb shell input tap 1200 540; sleep 1
+done
+shot 21_hud_buttons 0
 sleep 7
 shot 22_hud_after 1
 
