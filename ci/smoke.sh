@@ -42,6 +42,7 @@ for i in 2 3 4 5 6 7 8 9; do
   shot "0${i}_settings" 2
 done
 
+adb shell settings put secure immersive_mode_confirmations confirmed
 # 2) HUD + GPS 주행 흉내 (약 70km/h, 북쪽으로)
 adb shell am start -W -n $PKG/.MainActivity --activity-clear-top --activity-single-top --es open hud > /dev/null
 sleep 4
