@@ -10,6 +10,7 @@ import android.os.Build
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
+import android.util.TypedValue
 import android.view.Gravity
 import android.view.MotionEvent
 import android.view.View
@@ -27,6 +28,8 @@ class DriveActivity : Activity() {
 
     private lateinit var hud: HudView
     private lateinit var bar: LinearLayout
+    private lateinit var row1: LinearLayout
+    private lateinit var row2: LinearLayout
     private lateinit var recBtn: TextView
     private lateinit var ldwBtn: TextView
     private lateinit var colorBtn: TextView
@@ -72,12 +75,18 @@ class DriveActivity : Activity() {
         }
 
         hud = HudView(this)
+        // 버튼 8개를 2줄(4개씩)로, 화면 폭에 맞춰 똑같이 나눔
         bar = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-            setPadding(dp(10), dp(10), dp(10), dp(10))
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(8), dp(8), dp(8), dp(8))
             visibility = View.GONE
         }
+        row1 = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        row2 = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        bar.addView(row1, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT))
+        val lp2 = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT)
+        lp2.setMargins(0, dp(6), 0, 0)
+        bar.addView(row2, lp2)
         recBtn = makeBtn { toggleOption("rec_enabled", Prefs.recEnabled(this)) }
         ldwBtn = makeBtn { toggleOption("ldw_enabled", Prefs.ldwEnabled(this)) }
         colorBtn = makeBtn {
@@ -105,14 +114,13 @@ class DriveActivity : Activity() {
 
         val root = FrameLayout(this)
         root.addView(hud, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT))
-        root.addView(
-            bar,
-            FrameLayout.LayoutParams(
-                FrameLayout.LayoutParams.WRAP_CONTENT,
-                FrameLayout.LayoutParams.WRAP_CONTENT,
-                Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL,
-            ),
+        val barLp = FrameLayout.LayoutParams(
+            FrameLayout.LayoutParams.MATCH_PARENT,
+            FrameLayout.LayoutParams.WRAP_CONTENT,
+            Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL,
         )
+        barLp.setMargins(dp(16), 0, dp(16), dp(10))
+        root.addView(bar, barLp)
         // 주행거리를 누르면 ODO/DAY/NOW, 시계를 누르면 12/24시간, 다른 곳을 누르면 버튼 표시
         hud.setOnTouchListener { _, e ->
             if (e.action == MotionEvent.ACTION_DOWN) { touchX = e.x; touchY = e.y }
@@ -148,26 +156,29 @@ class DriveActivity : Activity() {
 
     private fun makeBtn(onClick: () -> Unit): TextView {
         val t = TextView(this)
-        t.textSize = 15f
+        // 폰 글꼴 크기 설정과 상관없이 같은 크기 (잘림 방지)
+        t.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 13f)
         t.setTypeface(Typeface.DEFAULT_BOLD, Typeface.BOLD)
         t.gravity = Gravity.CENTER
-        t.setPadding(dp(18), 0, dp(18), 0)
+        t.setSingleLine(true)
+        t.setPadding(dp(4), 0, dp(4), 0)
         t.isClickable = true
         t.setOnClickListener {
             onClick()
             restyle()
             scheduleHide()
         }
-        val lp = LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, dp(48))
-        lp.setMargins(dp(5), 0, dp(5), 0)
-        bar.addView(t, lp)
+        val lp = LinearLayout.LayoutParams(0, dp(40), 1f)
+        lp.setMargins(dp(4), 0, dp(4), 0)
+        val row = if (row1.childCount < 4) row1 else row2
+        row.addView(t, lp)
         return t
     }
 
     private fun pill(fill: Int, stroke: Int): GradientDrawable {
         val g = GradientDrawable()
         g.setColor(fill)
-        g.setCornerRadius(dp(24).toFloat())
+        g.setCornerRadius(dp(20).toFloat())
         g.setStroke(dp(2), stroke)
         return g
     }
@@ -183,12 +194,12 @@ class DriveActivity : Activity() {
 
         val bg = GradientDrawable()
         bg.setColor(0xEE101010.toInt())
-        bg.setCornerRadius(dp(34).toFloat())
+        bg.setCornerRadius(dp(26).toFloat())
         bg.setStroke(dp(1), half)
         bar.background = bg
 
         fun toggle(t: TextView, label: String, on: Boolean) {
-            t.text = label + if (on) "  ON" else "  OFF"
+            t.text = label + if (on) " ON" else " OFF"
             if (on) { t.background = pill(main, main); t.setTextColor(Color.BLACK) }
             else { t.background = pill(Color.TRANSPARENT, grayLine); t.setTextColor(grayText) }
         }
@@ -198,10 +209,10 @@ class DriveActivity : Activity() {
             t.setTextColor(main)
         }
 
-        toggle(recBtn, "● 블랙박스", Prefs.recEnabled(this))
-        toggle(ldwBtn, "▮▮ 차선경고", Prefs.ldwEnabled(this))
+        toggle(recBtn, "● 녹화", Prefs.recEnabled(this))
+        toggle(ldwBtn, "▮▮ 차선", Prefs.ldwEnabled(this))
         normal(colorBtn, "◐ " + Prefs.HUD_COLORS[Prefs.hudColor(this).coerceIn(0, Prefs.HUD_COLORS.size - 1)])
-        normal(eventBtn, "⚑ 이벤트 저장")
+        normal(eventBtn, "⚑ 이벤트")
         if (DriveState.showPreview) { camBtn.text = "◉ 카메라"; camBtn.background = pill(main, main); camBtn.setTextColor(Color.BLACK) }
         else normal(camBtn, "◉ 카메라")
         normal(settingsBtn, "⚙ 설정")
