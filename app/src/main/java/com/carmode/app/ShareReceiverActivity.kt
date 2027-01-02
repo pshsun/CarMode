@@ -16,6 +16,10 @@ class ShareReceiverActivity : Activity() {
         when {
             text.isEmpty() -> toast("공유된 내용이 없어요")
             Prefs.role(this) == Prefs.ROLE_TABLET -> Relay.openDestination(this, text)
+            Prefs.role(this) == Prefs.ROLE_HUD -> {
+                Relay.handleIncoming(this, System.currentTimeMillis(), text)
+                toast("HUD 목적지로 정했어요: ${Relay.parse(text).name}")
+            }
             Prefs.role(this) == Prefs.ROLE_PHONE -> {
                 Relay.setPending(this, text)
                 CarService.start(this, CarService.ACTION_REFRESH)

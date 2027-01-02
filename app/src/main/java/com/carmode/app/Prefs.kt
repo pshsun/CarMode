@@ -8,6 +8,7 @@ object Prefs {
     const val ROLE_NONE = 0
     const val ROLE_PHONE = 1   // 핫스팟을 켜고 목적지를 보내는 기기
     const val ROLE_TABLET = 2  // 목적지를 받아 내비를 여는 기기
+    const val ROLE_HUD = 3     // 다른 폰 핫스팟에 붙어 목적지·티맵 정보를 받아 HUD를 띄우는 폰
 
     const val DEF_ROUTE = "tmap://route?rGoName={name}&rGoX={lng}&rGoY={lat}"
     const val DEF_SEARCH = "tmap://search?name={name}"

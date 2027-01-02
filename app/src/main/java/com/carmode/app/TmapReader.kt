@@ -109,4 +109,10 @@ object NavInfo {
     }
 
     fun clear() { at = 0L }
+
+    /** 지금 남은 거리(km). 정보가 없으면 -1 */
+    fun currentLeft(): Double {
+        if (at == 0L || System.currentTimeMillis() - at > 30 * 60_000L) return -1.0
+        return (remainKm - (DriveState.nowKm - baseNowKm)).coerceAtLeast(0.0)
+    }
 }

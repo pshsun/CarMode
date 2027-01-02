@@ -111,11 +111,15 @@ class MainActivity : Activity() {
             listOf(
                 "폰 — 핫스팟 켜고, 목적지를 태블릿으로 보냄",
                 "태블릿 — 폰에서 목적지를 받아 내비로 엶",
+                "HUD 폰 — 다른 폰 핫스팟(와이파이)에 연결, 목적지를 받아 HUD·블랙박스 실행",
                 "역할 없음 — 앱 자동 실행만",
             ),
-            when (Prefs.role(me)) { Prefs.ROLE_PHONE -> 0; Prefs.ROLE_TABLET -> 1; else -> 2 },
+            when (Prefs.role(me)) { Prefs.ROLE_PHONE -> 0; Prefs.ROLE_TABLET -> 1; Prefs.ROLE_HUD -> 2; else -> 3 },
         ) { idx ->
-            Prefs.putInt(me, "role", when (idx) { 0 -> Prefs.ROLE_PHONE; 1 -> Prefs.ROLE_TABLET; else -> Prefs.ROLE_NONE })
+            Prefs.putInt(
+                me, "role",
+                when (idx) { 0 -> Prefs.ROLE_PHONE; 1 -> Prefs.ROLE_TABLET; 2 -> Prefs.ROLE_HUD; else -> Prefs.ROLE_NONE },
+            )
             CarService.start(me, CarService.ACTION_REFRESH)
             root.post { build() }
         }
@@ -167,6 +171,7 @@ class MainActivity : Activity() {
         when (Prefs.role(me)) {
             Prefs.ROLE_PHONE -> buildPhone()
             Prefs.ROLE_TABLET -> buildTablet()
+            Prefs.ROLE_HUD -> buildHudPhone()
         }
 
         // ---------- HUD · 블랙박스 · 차선 ----------
@@ -377,6 +382,30 @@ class MainActivity : Activity() {
             toast("보냈어요. 태블릿이 차량 모드면 곧 열려요.")
             build()
         }
+    }
+
+    private fun buildHudPhone() {
+        val me = this
+        header("5. HUD 폰 (목적지 받기)")
+        label(
+            "티맵을 쓰는 폰(역할: 폰)의 핫스팟에 이 폰을 와이파이로 연결해 두세요. 3초마다 그 폰에 물어봐서\n" +
+                "• 공유한 목적지나 티맵 길안내 목적지가 새로 생기면 HUD를 띄우고 목적지를 보여줘요.\n" +
+                "• 남은 거리·도착 시간도 받아서 보여줘요 (그 폰이나 태블릿이 티맵 화면을 읽고 있을 때).",
+            14f,
+        )
+        addButton("티맵 폰 연결 확인") {
+            Thread {
+                val r = Relay.poll(me)
+                Relay.pollNav(me)
+                runOnUiThread {
+                    val msg = if (!r.ok) (r.error ?: "연결 실패") else
+                        "연결됨 (${r.host})\n목적지: ${DriveState.navText ?: "없음"}\n남은 거리: ${NavInfo.text() ?: "정보 없음"}"
+                    AlertDialog.Builder(me).setMessage(msg).setPositiveButton("확인", null).show()
+                }
+            }.start()
+        }
+        textField("티맵 폰 주소 직접 입력 (보통 비워 두세요 — 자동)", "phone_ip", "", "예: 192.168.43.1")
+        label("티맵 폰(역할: 폰)에도 카모드 최신 버전이 설치돼 있고, 알림 읽기 권한이 켜져 있어야 목적지를 받을 수 있어요.", 13f)
     }
 
     private fun buildTablet() {

@@ -79,6 +79,61 @@ object Relay {
         }
     }
 
+    /** 폰(핫스팟)이 지금 아는 길안내 상태: NAVS <남은km 또는 -1> <도착시각> <목적지> */
+    fun navStatusLine(): String {
+        val dest = DriveState.navText?.takeIf { System.currentTimeMillis() - DriveState.navTime < 30 * 60_000L }
+        return "NAVS ${NavInfo.currentLeft()} ${b64(NavInfo.eta)} ${b64(dest)}\n"
+    }
+
+    private var lastNavsKey = ""
+
+    /** HUD 폰: 핫스팟 폰에 길안내 상태를 물어봄 */
+    fun pollNav(c: Context) {
+        val found = findPhone(c) ?: return
+        val (net, host) = found
+        try {
+            val sock: Socket = net?.socketFactory?.createSocket() ?: Socket()
+            sock.use { s ->
+                s.connect(InetSocketAddress(host, PORT), 2000)
+                s.soTimeout = 3000
+                s.getOutputStream().apply { write("GETNAV\n".toByteArray(Charsets.UTF_8)); flush() }
+                val line = BufferedReader(InputStreamReader(s.getInputStream(), Charsets.UTF_8)).readLine() ?: ""
+                if (!line.startsWith("NAVS ")) return
+                val p = line.trim().split(" ")
+                val km = p.getOrNull(1)?.toDoubleOrNull() ?: -1.0
+                val eta = p.getOrNull(2)?.let { unb64(it) }?.ifEmpty { null }
+                val dest = p.getOrNull(3)?.let { unb64(it) }?.ifEmpty { null }
+                // 값이 바뀔 때만 새로 맞춤 (그 사이엔 이 폰에서 달린 거리만큼 줄여 감)
+                val key = "$km|$eta"
+                if (km >= 0 && key != lastNavsKey) {
+                    lastNavsKey = key
+                    NavInfo.update(TmapParse.Info(km, eta), fromTablet = true)
+                }
+                if (dest != null) {
+                    val isNew = dest != DriveState.navText
+                    DriveState.navText = dest
+                    DriveState.navTime = System.currentTimeMillis()
+                    if (isNew && Prefs.bool(c, "hud_on_nav", true)) openHud(c)
+                }
+            }
+        } catch (e: Exception) {
+            Log.w(TAG, "길안내 상태 받기 실패", e)
+        }
+    }
+
+    /** HUD 화면 띄우기 (다른 앱 위에 표시 권한 필요) */
+    fun openHud(c: Context) {
+        Handler(Looper.getMainLooper()).post {
+            try {
+                c.applicationContext.startActivity(
+                    Intent(c.applicationContext, DriveActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                )
+            } catch (e: Exception) {
+                Log.w(TAG, "HUD 띄우기 실패", e)
+            }
+        }
+    }
+
     /** 폰에서 받음 */
     fun receiveNav(line: String) {
         val p = line.trim().split(" ")
@@ -153,7 +208,11 @@ object Relay {
         val sp = Prefs.sp(c)
         if (id <= sp.getLong("last_dest_id", 0)) return
         sp.edit().putLong("last_dest_id", id).putString("last_dest_text", text).apply()
-        Handler(Looper.getMainLooper()).post { openDestination(c.applicationContext, text) }
+        if (Prefs.role(c) == Prefs.ROLE_HUD) {
+            openHud(c)
+        } else {
+            Handler(Looper.getMainLooper()).post { openDestination(c.applicationContext, text) }
+        }
     }
 
     // ---------- 공통: 공유 텍스트 해석 & 내비 열기 ----------
@@ -279,6 +338,10 @@ class RelayServer(private val ctx: Context) {
                 s.soTimeout = 5000
                 val line = BufferedReader(InputStreamReader(s.getInputStream(), Charsets.UTF_8))
                     .readLine() ?: ""
+                if (line.startsWith("GETNAV")) {
+                    s.getOutputStream().apply { write(Relay.navStatusLine().toByteArray(Charsets.UTF_8)); flush() }
+                    return@use
+                }
                 if (line.startsWith("NAV ")) {
                     Relay.receiveNav(line)
                     s.getOutputStream().apply { write("OK\n".toByteArray(Charsets.UTF_8)); flush() }
@@ -317,6 +380,7 @@ class RelayPoller(private val ctx: Context) {
             while (running) {
                 val r = Relay.poll(ctx)
                 if (r.text != null) Relay.handleIncoming(ctx, r.id, r.text)
+                if (Prefs.role(ctx) == Prefs.ROLE_HUD) Relay.pollNav(ctx)
                 try { Thread.sleep(3000) } catch (_: InterruptedException) { break }
             }
         }.apply { isDaemon = true; start() }

@@ -145,7 +145,7 @@ class CarService : Service() {
         } catch (e: Exception) {
             Log.w(TAG, "실행 화면 시작 실패 (다른 앱 위에 표시 권한 확인)", e)
         }
-        if (Prefs.role(this) == Prefs.ROLE_TABLET) startPoller()
+        if (Prefs.role(this) == Prefs.ROLE_TABLET || Prefs.role(this) == Prefs.ROLE_HUD) startPoller()
     }
 
     private fun exitCar() {
@@ -153,7 +153,7 @@ class CarService : Service() {
         handler.removeCallbacks(offRunnable)
         Prefs.setCarMode(this, false)
         updateNotif()
-        stopPoller()
+        if (Prefs.role(this) != Prefs.ROLE_HUD) stopPoller()
         Actions.carOff(this)
     }
 
@@ -164,7 +164,8 @@ class CarService : Service() {
         } else {
             server?.stop(); server = null
         }
-        if (role == Prefs.ROLE_TABLET && Prefs.carMode(this)) startPoller() else stopPoller()
+        // 태블릿은 차량 모드일 때만, HUD 폰은 항상(목적지가 오면 HUD를 띄워야 하므로) 물어봄
+        if ((role == Prefs.ROLE_TABLET && Prefs.carMode(this)) || role == Prefs.ROLE_HUD) startPoller() else stopPoller()
         updateNotif()
     }
 
@@ -200,6 +201,7 @@ class CarService : Service() {
         val role = when (Prefs.role(this)) {
             Prefs.ROLE_PHONE -> " · 목적지 보내기 준비됨"
             Prefs.ROLE_TABLET -> " · 목적지 받기"
+            Prefs.ROLE_HUD -> " · HUD 폰 (목적지 받기)"
             else -> ""
         }
         return Notification.Builder(this, CH)
