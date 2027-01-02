@@ -1,0 +1,35 @@
+install OK
+prefs role=1
+screenshot 01_settings
+screenshot 02_settings
+screenshot 03_settings
+screenshot 04_settings
+screenshot 05_settings
+screenshot 06_settings
+screenshot 07_settings
+screenshot 08_settings
+screenshot 09_settings
+screenshot 20_hud
+HUD 버튼 보임
+screenshot 21_hud_buttons
+screenshot 22_hud_after
+screenshot 23_hud_cars
+차량 인식 모델 못 읽음 (x86 에뮬레이터는 미지원, 실제 폰 ARM에서만 동작)
+01-02 21:01:40.556  2799  5009 W VehicleDetector: 차량 인식을 켜지 못했어요
+01-02 21:01:40.556  2799  5009 W VehicleDetector: java.lang.UnsatisfiedLinkError: dlopen failed: library "libmediapipe_tasks_vision_jni.so" not found
+01-02 21:01:40.556  2799  5009 W VehicleDetector: 	at java.lang.Runtime.loadLibrary0(Runtime.java:1082)
+01-02 21:01:40.556  2799  5009 W VehicleDetector: 	at java.lang.Runtime.loadLibrary0(Runtime.java:1003)
+01-02 21:01:40.556  2799  5009 W VehicleDetector: 	at java.lang.System.loadLibrary(System.java:1661)
+01-02 21:01:40.556  2799  5009 W VehicleDetector: 	at com.google.mediapipe.tasks.vision.objectdetector.ObjectDetector.<clinit>(ObjectDetector.java:117)
+01-02 21:01:40.556  2799  5009 W VehicleDetector: 	at com.carmode.app.VehicleDetector.<init>(VehicleDetector.kt:91)
+recordings: 1 files
+screenshot 30_recordings
+screenshot 40_after_power_on
+screenshot 41_after_power_off
+prefs role=2
+screenshot 52_settings_role2
+screenshot 52_settings_role2_b
+prefs role=3
+screenshot 53_settings_role3
+screenshot 53_settings_role3_b
+CRASH 없음

@@ -1,0 +1,4 @@
+total 1088
+drwxrws--- 2 u0_a192 ext_data_rw    4096 2027-01-02 21:01 .
+drwxrws--- 4 u0_a192 ext_data_rw    4096 2027-01-02 21:01 ..
+-rw-rw---- 1 u0_a192 ext_data_rw 1075351 2027-01-02 21:02 REC_20270102_210139.mp4
