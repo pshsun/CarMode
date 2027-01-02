@@ -4,6 +4,7 @@ import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Color
+import android.graphics.DashPathEffect
 import android.graphics.LinearGradient
 import android.graphics.Paint
 import android.graphics.Shader
@@ -208,20 +209,38 @@ class HudView(c: Context) : View(c) {
             word(String.format(Locale.US, "%.0f°", DriveState.tempC), if (hot) red else labelC)
         }
 
-        // ── 주행거리 (아래 가운데): 누를 때마다 ODO → DAY → NOW
+        // ── 주행거리 · 최고 · 평균 한 줄 (오른쪽 아래). 'ODO' 글자를 누르면 ODO → DAY → NOW
         val mode = Prefs.int(context, "trip_mode", 0).coerceIn(0, 2)
         val km = conv(when (mode) { 0 -> DriveState.odoKm; 1 -> DriveState.dayKm; else -> DriveState.nowKm })
         val label = when (mode) { 0 -> "ODO"; 1 -> "DAY"; else -> "NOW" }
         val kmText = if (km >= 1000) String.format(Locale.US, "%.0f", km) else String.format(Locale.US, "%.1f", km)
-        val tx = w * 0.60f
-        val tsz = u * 0.068f
-        text(canvas, kmText, tx, by, tsz, main, mono, Paint.Align.RIGHT)
-        text(canvas, label, tx + u * 0.012f, by - tsz * 0.52f, u * 0.036f, labelC, bold, Paint.Align.LEFT)
-        text(canvas, if (mile) "mi" else "km", tx + u * 0.012f, by, u * 0.036f, labelC, bold, Paint.Align.LEFT)
-        p.textSize = tsz; p.typeface = mono
-        val kw = p.measureText(kmText)
-        tripR.set(tx - kw - u * 0.03f, by - tsz - u * 0.02f, tx + u * 0.09f, by + u * 0.025f)
-        tapFrame(canvas, tripR, u)
+        val vs = u * 0.07f
+        val ls = u * 0.042f
+        val small = u * 0.012f
+        val big = u * 0.05f
+        class Seg(val t: String, val size: Float, val tf: Typeface, val col: Int, val after: Float)
+        val segs = listOf(
+            Seg(label, ls, bold, labelC, u * 0.035f),
+            Seg(kmText, vs, mono, main, small * 0.5f),
+            Seg(if (mile) "mi" else "km", ls, bold, labelC, big),
+            Seg("MAX", ls, bold, labelC, small),
+            Seg(conv(DriveState.maxKmh.toDouble()).roundToInt().toString(), vs, mono, main, big),
+            Seg("AVG", ls, bold, labelC, small),
+            Seg(conv(DriveState.avgKmh.toDouble()).roundToInt().toString(), vs, mono, main, 0f),
+        )
+        fun mw(g: Seg): Float { p.textSize = g.size; p.typeface = g.tf; return p.measureText(g.t) }
+        var total = 0f
+        for (g in segs) total += mw(g) + g.after
+        var sx2 = w * 0.975f - total
+        for ((i, g) in segs.withIndex()) {
+            val gw2 = mw(g)
+            text(canvas, g.t, sx2, by, g.size, g.col, g.tf, Paint.Align.LEFT)
+            if (i == 0) {
+                tripR.set(sx2 - u * 0.018f, by - ls - u * 0.022f, sx2 + gw2 + u * 0.018f, by + u * 0.018f)
+                tapFrame(canvas, tripR, u)
+            }
+            sx2 += gw2 + g.after
+        }
 
         // ── 알림 문구
         val note = DriveState.recError ?: DriveState.ldwNote
@@ -271,9 +290,11 @@ class HudView(c: Context) : View(c) {
     /** 누를 수 있는 자리: 아주 옅은 둥근 테두리 */
     private fun tapFrame(c: Canvas, r: RectF, u: Float) {
         p.style = Paint.Style.STROKE
-        p.strokeWidth = u * 0.004f
-        p.color = dim(main, 0.32f)
+        p.strokeWidth = u * 0.0035f
+        p.color = dim(main, 0.22f)
+        p.pathEffect = DashPathEffect(floatArrayOf(u * 0.012f, u * 0.01f), 0f)
         c.drawRoundRect(r, u * 0.03f, u * 0.03f, p)
+        p.pathEffect = null
         p.style = Paint.Style.FILL
     }
 
@@ -342,7 +363,7 @@ class HudView(c: Context) : View(c) {
         val active = DriveState.ldwActive
         val lane = DriveState.lane
         val top = h * 0.06f
-        val bottom = h * 0.80f
+        val bottom = h * 0.86f
         val cx = w * 0.82f
         val halfBottom = w * 0.05f    // 아래쪽 차로 반폭
         val halfTop = w * 0.017f      // 위쪽 차로 반폭
@@ -421,27 +442,6 @@ class HudView(c: Context) : View(c) {
         val off = if (active) (lane.offset ?: 0f).coerceIn(-0.6f, 0.6f) else 0f
         val carX = cx + off * laneHalf * 2f
         drawCar(c, carX, carY, cw, ch, if (warn) red else main)
-
-        // MAX · AVG 동그라미 두 개
-        val rr = h * 0.062f
-        val by2 = h * 0.895f
-        val mx = conv(DriveState.maxKmh.toDouble()).roundToInt().toString()
-        val av = conv(DriveState.avgKmh.toDouble()).roundToInt().toString()
-        badge(c, cx - rr * 1.25f, by2, rr, "MAX", mx)
-        badge(c, cx + rr * 1.25f, by2, rr, "AVG", av)
-    }
-
-    private fun badge(c: Canvas, x: Float, y: Float, r: Float, label: String, value: String) {
-        p.style = Paint.Style.FILL
-        p.color = Color.rgb(18, 18, 18)
-        c.drawCircle(x, y, r, p)
-        p.style = Paint.Style.STROKE
-        p.strokeWidth = r * 0.06f
-        p.color = dim(main, 0.55f)
-        c.drawCircle(x, y, r, p)
-        p.style = Paint.Style.FILL
-        text(c, label, x, y - r * 0.28f, r * 0.34f, dim(main, 0.65f), bold, Paint.Align.CENTER)
-        text(c, value, x, y + r * 0.50f, if (value.length >= 3) r * 0.62f else r * 0.74f, main, mono, Paint.Align.CENTER)
     }
 
     /**

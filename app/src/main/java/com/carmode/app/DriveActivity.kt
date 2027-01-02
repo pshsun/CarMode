@@ -75,7 +75,7 @@ class DriveActivity : Activity() {
         }
 
         hud = HudView(this)
-        // 윗줄: 켜고 끄는 3개(녹화·차선·색상), 아랫줄: 이벤트·카메라·설정·주행 종료·숨기기
+        // 4×2: 윗줄 녹화·차선·색상·숨기기, 아랫줄 이벤트·카메라·설정·주행 종료
         bar = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(8), dp(8), dp(8), dp(8))
@@ -109,7 +109,7 @@ class DriveActivity : Activity() {
             DriveService.stop(this)
             finish()
         }
-        closeBtn = makeBtn(row2) { finish() }
+        closeBtn = makeBtn(row1) { finish() }
         restyle()
 
         val root = FrameLayout(this)
@@ -170,7 +170,7 @@ class DriveActivity : Activity() {
             restyle()
             scheduleHide()
         }
-        val lp = LinearLayout.LayoutParams(0, dp(if (row == row1) 44 else 40), 1f)
+        val lp = LinearLayout.LayoutParams(0, dp(42), 1f)
         lp.setMargins(dp(4), 0, dp(4), 0)
         row.addView(t, lp)
         return t
@@ -216,6 +216,7 @@ class DriveActivity : Activity() {
         colorBtn.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 14f)
         recBtn.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 14f)
         ldwBtn.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 14f)
+        closeBtn.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 14f)
         normal(eventBtn, "⚑ 이벤트")
         if (DriveState.showPreview) { camBtn.text = "◉ 카메라"; camBtn.background = pill(main, main); camBtn.setTextColor(Color.BLACK) }
         else normal(camBtn, "◉ 카메라")
