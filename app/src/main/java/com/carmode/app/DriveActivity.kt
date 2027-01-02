@@ -75,7 +75,7 @@ class DriveActivity : Activity() {
         }
 
         hud = HudView(this)
-        // 버튼 8개를 2줄(4개씩)로, 화면 폭에 맞춰 똑같이 나눔
+        // 윗줄: 켜고 끄는 3개(녹화·차선·색상), 아랫줄: 이벤트·카메라·설정·주행 종료·숨기기
         bar = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(8), dp(8), dp(8), dp(8))
@@ -87,29 +87,29 @@ class DriveActivity : Activity() {
         val lp2 = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT)
         lp2.setMargins(0, dp(6), 0, 0)
         bar.addView(row2, lp2)
-        recBtn = makeBtn { toggleOption("rec_enabled", Prefs.recEnabled(this)) }
-        ldwBtn = makeBtn { toggleOption("ldw_enabled", Prefs.ldwEnabled(this)) }
-        colorBtn = makeBtn {
+        recBtn = makeBtn(row1) { toggleOption("rec_enabled", Prefs.recEnabled(this)) }
+        ldwBtn = makeBtn(row1) { toggleOption("ldw_enabled", Prefs.ldwEnabled(this)) }
+        colorBtn = makeBtn(row1) {
             Prefs.putInt(this, "hud_color", (Prefs.hudColor(this) + 1) % Prefs.HUD_COLORS.size)
             hud.invalidate()
         }
-        eventBtn = makeBtn {
+        eventBtn = makeBtn(row2) {
             if (DriveState.recording) DriveService.markEvent(this)
             else Toast.makeText(this, "녹화 중이 아니에요", Toast.LENGTH_SHORT).show()
         }
-        camBtn = makeBtn {
+        camBtn = makeBtn(row2) {
             DriveState.showPreview = !DriveState.showPreview
             if (!DriveState.showPreview) DriveState.preview = null
             else if (!DriveState.ldwActive) Toast.makeText(this, "차선경고가 꺼져 있어 영상이 없어요", Toast.LENGTH_LONG).show()
         }
-        settingsBtn = makeBtn {
+        settingsBtn = makeBtn(row2) {
             startActivity(Intent(this, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_REORDER_TO_FRONT))
         }
-        exitBtn = makeBtn {
+        exitBtn = makeBtn(row2) {
             DriveService.stop(this)
             finish()
         }
-        closeBtn = makeBtn { finish() }
+        closeBtn = makeBtn(row2) { finish() }
         restyle()
 
         val root = FrameLayout(this)
@@ -131,6 +131,8 @@ class DriveActivity : Activity() {
                 hud.nextTripMode()
             } else if (hud.isClockArea(touchX, touchY)) {
                 hud.toggleClock()
+            } else if (hud.isUnitArea(touchX, touchY)) {
+                hud.toggleUnit()
             } else {
                 restyle()
                 bar.visibility = View.VISIBLE
@@ -154,7 +156,7 @@ class DriveActivity : Activity() {
 
     private fun dp(v: Int) = (v * resources.displayMetrics.density).toInt()
 
-    private fun makeBtn(onClick: () -> Unit): TextView {
+    private fun makeBtn(row: LinearLayout, onClick: () -> Unit): TextView {
         val t = TextView(this)
         // 폰 글꼴 크기 설정과 상관없이 같은 크기 (잘림 방지)
         t.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 13f)
@@ -168,9 +170,8 @@ class DriveActivity : Activity() {
             restyle()
             scheduleHide()
         }
-        val lp = LinearLayout.LayoutParams(0, dp(40), 1f)
+        val lp = LinearLayout.LayoutParams(0, dp(if (row == row1) 44 else 40), 1f)
         lp.setMargins(dp(4), 0, dp(4), 0)
-        val row = if (row1.childCount < 4) row1 else row2
         row.addView(t, lp)
         return t
     }
@@ -199,7 +200,7 @@ class DriveActivity : Activity() {
         bar.background = bg
 
         fun toggle(t: TextView, label: String, on: Boolean) {
-            t.text = label + if (on) " ON" else " OFF"
+            t.text = label + if (on) "   ●ON" else "   ○OFF"
             if (on) { t.background = pill(main, main); t.setTextColor(Color.BLACK) }
             else { t.background = pill(Color.TRANSPARENT, grayLine); t.setTextColor(grayText) }
         }
@@ -211,7 +212,10 @@ class DriveActivity : Activity() {
 
         toggle(recBtn, "● 녹화", Prefs.recEnabled(this))
         toggle(ldwBtn, "▮▮ 차선", Prefs.ldwEnabled(this))
-        normal(colorBtn, "◐ " + Prefs.HUD_COLORS[Prefs.hudColor(this).coerceIn(0, Prefs.HUD_COLORS.size - 1)])
+        normal(colorBtn, "◐ 색상: " + Prefs.HUD_COLORS[Prefs.hudColor(this).coerceIn(0, Prefs.HUD_COLORS.size - 1)])
+        colorBtn.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 14f)
+        recBtn.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 14f)
+        ldwBtn.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 14f)
         normal(eventBtn, "⚑ 이벤트")
         if (DriveState.showPreview) { camBtn.text = "◉ 카메라"; camBtn.background = pill(main, main); camBtn.setTextColor(Color.BLACK) }
         else normal(camBtn, "◉ 카메라")

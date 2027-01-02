@@ -89,7 +89,9 @@ class MainActivity : Activity() {
         if (i?.getBooleanExtra("demo_cars", false) == true) {
             DriveState.demoCars = true
             DriveState.showPreview = true
-            DriveState.fcwUntil = System.currentTimeMillis() + 60_000
+            DriveState.navText = "서울역"
+            DriveState.navInfo = "남은 32.0km · 오전 5:48 도착"
+            DriveState.navTime = System.currentTimeMillis()
             DriveState.vehicles = listOf(
                 Vehicle(0, 22f, 0.2f, "car", 0.44f, 0.50f, 0.56f, 0.60f),
                 Vehicle(0, 48f, -0.1f, "truck", 0.47f, 0.45f, 0.53f, 0.52f),

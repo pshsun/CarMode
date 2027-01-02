@@ -4,7 +4,9 @@ import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Color
+import android.graphics.LinearGradient
 import android.graphics.Paint
+import android.graphics.Shader
 import android.graphics.RectF
 import android.graphics.Typeface
 import android.view.View
@@ -43,6 +45,12 @@ class HudView(c: Context) : View(c) {
     private val hm24Fmt = SimpleDateFormat("HH:mm", Locale.US)
     private val ampmFmt = SimpleDateFormat("a", Locale.US)
     private val box = RectF()
+    /** 누르면 바뀌는 자리 (테두리를 그리고, 누른 곳 판단에도 씀) */
+    private val clockR = RectF()
+    private val tripR = RectF()
+    private val unitR = RectF()
+    private val mile get() = Prefs.bool(context, "unit_mile", false)
+    private fun conv(kmOrKmh: Double) = if (mile) kmOrKmh * 0.621371 else kmOrKmh
 
     private var destKey = ""
     private var destName = ""
@@ -73,26 +81,22 @@ class HudView(c: Context) : View(c) {
         val hm = (if (c24) hm24Fmt else hmFmt).format(date)
         val cs = u * 0.14f
         text(canvas, hm, w * 0.04f, u * 0.17f, cs, main, mono, Paint.Align.LEFT)
+        p.textSize = cs; p.typeface = mono
+        var clockW = p.measureText(hm)
         if (!c24) {
-            p.textSize = cs; p.typeface = mono
-            val hmW = p.measureText(hm)
-            text(canvas, ampmFmt.format(date), w * 0.04f + hmW + u * 0.02f, u * 0.17f, u * 0.055f, main, bold, Paint.Align.LEFT)
+            val ap = ampmFmt.format(date)
+            text(canvas, ap, w * 0.04f + clockW + u * 0.02f, u * 0.17f, u * 0.055f, main, bold, Paint.Align.LEFT)
+            p.textSize = u * 0.055f; p.typeface = bold
+            clockW += u * 0.02f + p.measureText(ap)
         }
-
-        // ── 주행거리: 누를 때마다 ODO → DAY → NOW
-        val mode = Prefs.int(context, "trip_mode", 0).coerceIn(0, 2)
-        val km = when (mode) { 0 -> DriveState.odoKm; 1 -> DriveState.dayKm; else -> DriveState.nowKm }
-        val label = when (mode) { 0 -> "ODO"; 1 -> "DAY"; else -> "NOW" }
-        val kmText = if (km >= 1000) String.format(Locale.US, "%.0f", km) else String.format(Locale.US, "%.1f", km)
-        text(canvas, kmText, w * 0.60f, u * 0.16f, u * 0.10f, main, mono, Paint.Align.RIGHT)
-        text(canvas, label, w * 0.61f, u * 0.11f, u * 0.05f, main, bold, Paint.Align.LEFT)
-        text(canvas, "km", w * 0.61f, u * 0.17f, u * 0.045f, main, bold, Paint.Align.LEFT)
+        clockR.set(w * 0.04f - u * 0.03f, u * 0.035f, w * 0.04f + clockW + u * 0.03f, u * 0.205f)
+        tapFrame(canvas, clockR, u)
 
         // ── 속도
         val sx = w * 0.45f
         val sy = h * 0.64f
         val ss = u * 0.44f
-        val spd = DriveState.speedKmh.roundToInt().coerceIn(0, 999)
+        val spd = conv(DriveState.speedKmh.toDouble()).roundToInt().coerceIn(0, 999)
         val lim = DriveState.limitKmh
         val over = lim > 0 && DriveState.speedKmh > lim
         // 숫자마다 '8' 너비의 칸을 잡아 꺼진 888과 정확히 겹치게
@@ -127,7 +131,13 @@ class HudView(c: Context) : View(c) {
                 text(canvas, "${cd}m", cx + r + u * 0.03f, cy + u * 0.055f, u * 0.06f, if (near) red else main, mono, Paint.Align.LEFT)
             }
         }
-        text(canvas, "km/h", w * 0.645f, h * 0.28f, u * 0.07f, main, bold, Paint.Align.RIGHT)
+        val unit = if (mile) "mph" else "km/h"
+        val us = u * 0.062f
+        text(canvas, unit, w * 0.645f, h * 0.28f, us, main, bold, Paint.Align.RIGHT)
+        p.textSize = us; p.typeface = bold
+        val uw = p.measureText(unit)
+        unitR.set(w * 0.645f - uw - u * 0.03f, h * 0.28f - us - u * 0.02f, w * 0.645f + u * 0.03f, h * 0.28f + u * 0.03f)
+        tapFrame(canvas, unitR, u)
 
         // ── 목적지 한 줄 (속도 밑, 항상)
         val dest = destination()
@@ -139,11 +149,11 @@ class HudView(c: Context) : View(c) {
             dest != null -> "▶ $dest"
             else -> "목적지 없음"
         }
-        singleLine(canvas, line, w * 0.04f, h * 0.80f, w * 0.60f, u * 0.058f, if (dest == null && nav == null) gray else main, bold)
+        singleLine(canvas, line, w * 0.04f, h * 0.745f, w * 0.60f, u * 0.062f, if (dest == null && nav == null) gray else main, bold)
         // 남은 거리 · 도착 시간 (티맵 알림에 있을 때)
         // 접근성으로 읽은 티맵 값(폰·태블릿)을 먼저, 없으면 알림에서 찾은 값
         val info = NavInfo.text() ?: DriveState.navInfo?.takeIf { navAge < 30 * 60_000L }
-        if (info != null) singleLine(canvas, "   $info", w * 0.04f, h * 0.865f, w * 0.60f, u * 0.048f, dim(main, 0.75f), mono)
+        if (info != null) singleLine(canvas, "   $info", w * 0.04f, h * 0.825f, w * 0.60f, u * 0.046f, dim(main, 0.75f), mono)
 
         // ── 오른쪽 주행 패널: 원근 차선 + 내 차 + MAX·AVG
         drawLanePanel(canvas, w, h, u, now, warn, blink)
@@ -198,6 +208,21 @@ class HudView(c: Context) : View(c) {
             word(String.format(Locale.US, "%.0f°", DriveState.tempC), if (hot) red else labelC)
         }
 
+        // ── 주행거리 (아래 가운데): 누를 때마다 ODO → DAY → NOW
+        val mode = Prefs.int(context, "trip_mode", 0).coerceIn(0, 2)
+        val km = conv(when (mode) { 0 -> DriveState.odoKm; 1 -> DriveState.dayKm; else -> DriveState.nowKm })
+        val label = when (mode) { 0 -> "ODO"; 1 -> "DAY"; else -> "NOW" }
+        val kmText = if (km >= 1000) String.format(Locale.US, "%.0f", km) else String.format(Locale.US, "%.1f", km)
+        val tx = w * 0.60f
+        val tsz = u * 0.068f
+        text(canvas, kmText, tx, by, tsz, main, mono, Paint.Align.RIGHT)
+        text(canvas, label, tx + u * 0.012f, by - tsz * 0.52f, u * 0.036f, labelC, bold, Paint.Align.LEFT)
+        text(canvas, if (mile) "mi" else "km", tx + u * 0.012f, by, u * 0.036f, labelC, bold, Paint.Align.LEFT)
+        p.textSize = tsz; p.typeface = mono
+        val kw = p.measureText(kmText)
+        tripR.set(tx - kw - u * 0.03f, by - tsz - u * 0.02f, tx + u * 0.09f, by + u * 0.025f)
+        tapFrame(canvas, tripR, u)
+
         // ── 알림 문구
         val note = DriveState.recError ?: DriveState.ldwNote
         if (note != null) text(canvas, note, w * 0.04f, h * 0.30f, u * 0.04f, red, bold, Paint.Align.LEFT)
@@ -227,7 +252,30 @@ class HudView(c: Context) : View(c) {
     }
 
     /** 시계 부분(왼쪽 위)을 눌렀는지 */
-    fun isClockArea(x: Float, y: Float) = x < width * 0.36f && y < height * 0.24f
+    fun isClockArea(x: Float, y: Float) = grown(clockR).contains(x, y)
+
+    /** 단위(km/h ↔ mph) 부분 */
+    fun isUnitArea(x: Float, y: Float) = grown(unitR).contains(x, y)
+
+    fun toggleUnit() {
+        Prefs.putBool(context, "unit_mile", !mile)
+        invalidate()
+    }
+
+    /** 손가락으로 누르기 쉽게 조금 넓혀서 판단 */
+    private fun grown(r: RectF): RectF {
+        val m = height * 0.04f
+        return RectF(r.left - m, r.top - m, r.right + m, r.bottom + m)
+    }
+
+    /** 누를 수 있는 자리: 아주 옅은 둥근 테두리 */
+    private fun tapFrame(c: Canvas, r: RectF, u: Float) {
+        p.style = Paint.Style.STROKE
+        p.strokeWidth = u * 0.004f
+        p.color = dim(main, 0.32f)
+        c.drawRoundRect(r, u * 0.03f, u * 0.03f, p)
+        p.style = Paint.Style.FILL
+    }
 
     /** 12시간 ↔ 24시간 */
     fun toggleClock() {
@@ -236,8 +284,7 @@ class HudView(c: Context) : View(c) {
     }
 
     /** 주행거리 표시 부분(오른쪽 위)을 눌렀는지 */
-    fun isTripArea(x: Float, y: Float) =
-        x > width * 0.45f && x < width * 0.70f && y < height * 0.24f
+    fun isTripArea(x: Float, y: Float) = grown(tripR).contains(x, y)
 
     /** ODO → DAY → NOW 순서로 바꿈 */
     fun nextTripMode() {
@@ -375,23 +422,26 @@ class HudView(c: Context) : View(c) {
         val carX = cx + off * laneHalf * 2f
         drawCar(c, carX, carY, cw, ch, if (warn) red else main)
 
-        // MAX · AVG 한 줄 글자
-        val ts = u * 0.045f
-        val labelC = dim(main, 0.6f)
-        val mx = DriveState.maxKmh.roundToInt().toString()
-        val av = DriveState.avgKmh.roundToInt().toString()
-        p.textSize = ts; p.typeface = bold
-        val gap = ts * 0.35f
-        val parts = listOf("MAX" to labelC, mx to main, "   AVG" to labelC, av to main)
-        var total = 0f
-        for ((s, _) in parts) total += p.measureText(s) + gap
-        var x = cx - total / 2f
-        val ty = h * 0.875f
-        for ((s, col) in parts) {
-            text(c, s, x, ty, ts, col, bold, Paint.Align.LEFT)
-            p.textSize = ts; p.typeface = bold
-            x += p.measureText(s) + gap
-        }
+        // MAX · AVG 동그라미 두 개
+        val rr = h * 0.062f
+        val by2 = h * 0.895f
+        val mx = conv(DriveState.maxKmh.toDouble()).roundToInt().toString()
+        val av = conv(DriveState.avgKmh.toDouble()).roundToInt().toString()
+        badge(c, cx - rr * 1.25f, by2, rr, "MAX", mx)
+        badge(c, cx + rr * 1.25f, by2, rr, "AVG", av)
+    }
+
+    private fun badge(c: Canvas, x: Float, y: Float, r: Float, label: String, value: String) {
+        p.style = Paint.Style.FILL
+        p.color = Color.rgb(18, 18, 18)
+        c.drawCircle(x, y, r, p)
+        p.style = Paint.Style.STROKE
+        p.strokeWidth = r * 0.06f
+        p.color = dim(main, 0.55f)
+        c.drawCircle(x, y, r, p)
+        p.style = Paint.Style.FILL
+        text(c, label, x, y - r * 0.28f, r * 0.34f, dim(main, 0.65f), bold, Paint.Align.CENTER)
+        text(c, value, x, y + r * 0.50f, if (value.length >= 3) r * 0.62f else r * 0.74f, main, mono, Paint.Align.CENTER)
     }
 
     /**
@@ -434,39 +484,63 @@ class HudView(c: Context) : View(c) {
         }
     }
 
+    /** 위에서 본 차 (살짝 입체: 차체 좌우 음영, 유리 반사, 그림자) */
     private fun drawCar(c: Canvas, x: Float, y: Float, cw: Float, ch: Float, col: Int) {
         val l = x - cw / 2; val r = x + cw / 2
         val t = y - ch / 2; val b = y + ch / 2
-        // 그림자
+        val rad = cw * 0.36f
+        // 그림자 (오른쪽 아래로 살짝)
         p.style = Paint.Style.FILL
-        p.color = Color.argb(120, 0, 0, 0)
-        c.drawRoundRect(RectF(l - cw * 0.06f, t + ch * 0.04f, r + cw * 0.06f, b + ch * 0.04f), cw * 0.4f, cw * 0.4f, p)
+        p.color = Color.argb(150, 0, 0, 0)
+        c.drawRoundRect(RectF(l + cw * 0.05f, t + ch * 0.05f, r + cw * 0.10f, b + ch * 0.04f), rad, rad, p)
         // 사이드미러
-        p.color = col
-        c.drawRoundRect(RectF(l - cw * 0.14f, t + ch * 0.30f, l + cw * 0.02f, t + ch * 0.37f), cw * 0.04f, cw * 0.04f, p)
-        c.drawRoundRect(RectF(r - cw * 0.02f, t + ch * 0.30f, r + cw * 0.14f, t + ch * 0.37f), cw * 0.04f, cw * 0.04f, p)
-        // 차체
-        p.color = dim(col, 0.35f)
-        c.drawRoundRect(RectF(l, t, r, b), cw * 0.38f, cw * 0.38f, p)
+        p.color = dim(col, 0.8f)
+        c.drawRoundRect(RectF(l - cw * 0.15f, t + ch * 0.29f, l + cw * 0.02f, t + ch * 0.36f), cw * 0.04f, cw * 0.04f, p)
+        c.drawRoundRect(RectF(r - cw * 0.02f, t + ch * 0.29f, r + cw * 0.15f, t + ch * 0.36f), cw * 0.04f, cw * 0.04f, p)
+        // 바퀴 (차체 밖으로 살짝)
+        p.color = Color.rgb(25, 25, 25)
+        for (wy in floatArrayOf(0.17f, 0.74f)) {
+            c.drawRoundRect(RectF(l - cw * 0.05f, t + ch * wy, l + cw * 0.08f, t + ch * (wy + 0.13f)), cw * 0.04f, cw * 0.04f, p)
+            c.drawRoundRect(RectF(r - cw * 0.08f, t + ch * wy, r + cw * 0.05f, t + ch * (wy + 0.13f)), cw * 0.04f, cw * 0.04f, p)
+        }
+        // 차체: 가운데가 밝고 양옆이 어두운 둥근 면
+        val body = RectF(l, t, r, b)
+        p.shader = LinearGradient(l, 0f, r, 0f,
+            intArrayOf(dim(col, 0.30f), dim(col, 0.75f), dim(col, 0.95f), dim(col, 0.55f), dim(col, 0.22f)),
+            floatArrayOf(0f, 0.3f, 0.5f, 0.72f, 1f), Shader.TileMode.CLAMP)
+        c.drawRoundRect(body, rad, rad, p)
+        p.shader = null
         p.style = Paint.Style.STROKE
-        p.strokeWidth = cw * 0.06f
+        p.strokeWidth = cw * 0.045f
         p.color = col
-        c.drawRoundRect(RectF(l, t, r, b), cw * 0.38f, cw * 0.38f, p)
-        // 앞유리 · 지붕 · 뒷유리
+        c.drawRoundRect(body, rad, rad, p)
         p.style = Paint.Style.FILL
-        p.color = Color.argb(230, Color.red(col), Color.green(col), Color.blue(col))
-        c.drawRoundRect(RectF(l + cw * 0.14f, t + ch * 0.22f, r - cw * 0.14f, t + ch * 0.40f), cw * 0.12f, cw * 0.12f, p)
-        p.color = dim(col, 0.55f)
-        c.drawRoundRect(RectF(l + cw * 0.18f, t + ch * 0.43f, r - cw * 0.18f, t + ch * 0.70f), cw * 0.1f, cw * 0.1f, p)
-        p.color = Color.argb(200, Color.red(col), Color.green(col), Color.blue(col))
-        c.drawRoundRect(RectF(l + cw * 0.18f, t + ch * 0.73f, r - cw * 0.18f, t + ch * 0.84f), cw * 0.08f, cw * 0.08f, p)
+        // 보닛 가운데 주름선
+        p.color = Color.argb(70, 255, 255, 255)
+        c.drawRect(x - cw * 0.015f, t + ch * 0.06f, x + cw * 0.015f, t + ch * 0.2f, p)
+        // 앞유리 (위가 밝은 유리)
+        p.shader = LinearGradient(0f, t + ch * 0.22f, 0f, t + ch * 0.40f,
+            Color.rgb(70, 80, 95), Color.rgb(15, 18, 24), Shader.TileMode.CLAMP)
+        c.drawRoundRect(RectF(l + cw * 0.13f, t + ch * 0.22f, r - cw * 0.13f, t + ch * 0.40f), cw * 0.12f, cw * 0.12f, p)
+        // 지붕
+        p.shader = LinearGradient(l, 0f, r, 0f,
+            intArrayOf(dim(col, 0.45f), dim(col, 0.85f), dim(col, 0.40f)), null, Shader.TileMode.CLAMP)
+        c.drawRoundRect(RectF(l + cw * 0.17f, t + ch * 0.42f, r - cw * 0.17f, t + ch * 0.70f), cw * 0.1f, cw * 0.1f, p)
+        // 뒷유리
+        p.shader = LinearGradient(0f, t + ch * 0.72f, 0f, t + ch * 0.85f,
+            Color.rgb(15, 18, 24), Color.rgb(55, 62, 75), Shader.TileMode.CLAMP)
+        c.drawRoundRect(RectF(l + cw * 0.17f, t + ch * 0.72f, r - cw * 0.17f, t + ch * 0.85f), cw * 0.08f, cw * 0.08f, p)
+        p.shader = null
+        // 유리 반사 한 줄
+        p.color = Color.argb(90, 255, 255, 255)
+        c.drawRoundRect(RectF(l + cw * 0.22f, t + ch * 0.24f, l + cw * 0.34f, t + ch * 0.37f), cw * 0.04f, cw * 0.04f, p)
         // 전조등 · 후미등
         p.color = Color.WHITE
-        c.drawRoundRect(RectF(l + cw * 0.10f, t + ch * 0.03f, l + cw * 0.32f, t + ch * 0.08f), cw * 0.04f, cw * 0.04f, p)
-        c.drawRoundRect(RectF(r - cw * 0.32f, t + ch * 0.03f, r - cw * 0.10f, t + ch * 0.08f), cw * 0.04f, cw * 0.04f, p)
+        c.drawRoundRect(RectF(l + cw * 0.10f, t + ch * 0.025f, l + cw * 0.32f, t + ch * 0.07f), cw * 0.04f, cw * 0.04f, p)
+        c.drawRoundRect(RectF(r - cw * 0.32f, t + ch * 0.025f, r - cw * 0.10f, t + ch * 0.07f), cw * 0.04f, cw * 0.04f, p)
         p.color = red
-        c.drawRoundRect(RectF(l + cw * 0.10f, b - ch * 0.07f, l + cw * 0.30f, b - ch * 0.03f), cw * 0.03f, cw * 0.03f, p)
-        c.drawRoundRect(RectF(r - cw * 0.30f, b - ch * 0.07f, r - cw * 0.10f, b - ch * 0.03f), cw * 0.03f, cw * 0.03f, p)
+        c.drawRoundRect(RectF(l + cw * 0.08f, b - ch * 0.055f, l + cw * 0.30f, b - ch * 0.02f), cw * 0.04f, cw * 0.04f, p)
+        c.drawRoundRect(RectF(r - cw * 0.30f, b - ch * 0.055f, r - cw * 0.08f, b - ch * 0.02f), cw * 0.04f, cw * 0.04f, p)
     }
 
     /** 카메라 보기: 흑백 영상 + 찾은 차선(초록) + 중앙선(노랑) */
