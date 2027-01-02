@@ -76,6 +76,20 @@ class MainActivity : Activity() {
             isFillViewport = true
             addView(page)
         })
+        handleOpen(intent)
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        handleOpen(intent)
+    }
+
+    /** 바로가기·자동 시험용: open=hud / rec 이면 해당 화면을 바로 엶 */
+    private fun handleOpen(i: Intent?) {
+        when (i?.getStringExtra("open")) {
+            "hud" -> startActivity(Intent(this, DriveActivity::class.java))
+            "rec" -> startActivity(Intent(this, RecordingsActivity::class.java))
+        }
     }
 
     override fun onResume() {

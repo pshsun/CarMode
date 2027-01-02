@@ -43,7 +43,7 @@ for i in 2 3 4 5 6 7 8 9; do
 done
 
 # 2) HUD + GPS 주행 흉내 (약 70km/h, 북쪽으로)
-adb shell am start -W -n $PKG/.DriveActivity > /dev/null
+adb shell am start -W -n $PKG/.MainActivity --es open hud > /dev/null
 sleep 4
 LAT=37.5400; LON=126.9700
 for i in $(seq 1 20); do
@@ -62,7 +62,7 @@ adb shell ls -la /sdcard/Android/data/$PKG/files/Movies/CarMode/normal/ > $OUT/r
 log "recordings: $(grep -c mp4 $OUT/recordings.txt) files"
 
 # 4) 녹화 목록 화면
-adb shell am start -W -n $PKG/.RecordingsActivity > /dev/null
+adb shell am start -W -n $PKG/.MainActivity --es open rec > /dev/null
 shot 30_recordings 3
 
 # 5) 공유로 목적지 받기
