@@ -1,6 +1,10 @@
 package com.carmode.app
 
 import android.app.Notification
+import android.content.Intent
+import android.os.Handler
+import android.os.Looper
+import android.util.Log
 import android.service.notification.NotificationListenerService
 import android.service.notification.StatusBarNotification
 import android.view.View
@@ -62,6 +66,7 @@ class NavListener : NotificationListenerService() {
         val useful = all.filter { !isGeneric(it) }
         if (useful.isNotEmpty()) {
             DriveState.navText = pickDestination(useful)
+            maybeOpenHud(useful)
             DriveState.navInfo = pickInfo(useful)
             DriveState.navTime = System.currentTimeMillis()
         }
@@ -78,6 +83,29 @@ class NavListener : NotificationListenerService() {
             if (d.isNotEmpty() && !isGeneric(d)) return d
         }
         return useful.first()
+    }
+
+    private val handler = Handler(Looper.getMainLooper())
+    private var hudDest: String? = null  // 이번 길안내에서 HUD를 이미 띄운 목적지
+
+    /**
+     * 티맵 길안내가 새로 시작되면(출발 > 목적지 알림이 처음 뜨면) 3초 뒤 HUD를 띄움.
+     * 같은 길안내 중에는 다시 띄우지 않고, 목적지가 바뀌면 다시 띄움.
+     */
+    private fun maybeOpenHud(useful: List<String>) {
+        if (!Prefs.bool(this, "hud_on_nav", true)) return
+        val route = useful.any { t -> listOf(">", "→", "➔").any { t.contains(it) } }
+        if (!route) return
+        val dest = DriveState.navText ?: return
+        if (dest == hudDest) return
+        hudDest = dest
+        handler.postDelayed({
+            try {
+                startActivity(Intent(this, DriveActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+            } catch (e: Exception) {
+                Log.w("CarMode", "HUD 띄우기 실패 (다른 앱 위에 표시 권한 확인)", e)
+            }
+        }, 3000)
     }
 
     /** 남은 거리·도착 시간: "도착/남은/잔여"가 든 글자, 없으면 km·시각·분 글자를 찾아 모음 */
@@ -103,6 +131,11 @@ class NavListener : NotificationListenerService() {
     }
 
     override fun onNotificationRemoved(sbn: StatusBarNotification) {
-        if (sbn.packageName == Prefs.navPkg(this)) { DriveState.navText = null; DriveState.navInfo = null }
+        if (sbn.packageName == Prefs.navPkg(this)) {
+            DriveState.navText = null
+            DriveState.navInfo = null
+            hudDest = null  // 길안내 끝 → 다음 길안내 때 다시 띄움
+            handler.removeCallbacksAndMessages(null)
+        }
     }
 }

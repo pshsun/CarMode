@@ -210,6 +210,8 @@ class MainActivity : Activity() {
         boolToggle("시동 켜지면 HUD·녹화 자동 시작", "drive_on_start", false)
 
         label("HUD", 16f, true)
+        toggle("티맵 길안내가 시작되면 HUD 자동으로 띄우기", Prefs.bool(me, "hud_on_nav", true)) { Prefs.putBool(me, "hud_on_nav", it) }
+        label("알림 읽기 권한과 '다른 앱 위에 표시' 권한이 있어야 해요. 목적지를 바꾸면 다시 떠요.", 12f)
         label("글자 색상", 14f)
         radio(Prefs.HUD_COLORS, Prefs.hudColor(me)) { Prefs.putInt(me, "hud_color", it) }
         label("HUD에서 시계를 누르면 12/24시간, 주행거리를 누르면 ODO(누적) → DAY(오늘) → NOW(이번 주행)로 바뀌어요. " +
