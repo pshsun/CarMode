@@ -216,8 +216,8 @@ class DriveActivity : Activity() {
         if (DriveState.showPreview) { camBtn.text = "◉ 카메라"; camBtn.background = pill(main, main); camBtn.setTextColor(Color.BLACK) }
         else normal(camBtn, "◉ 카메라")
         normal(settingsBtn, "⚙ 설정")
-        normal(closeBtn, "✕ 닫기")
-        exitBtn.text = "■ 종료"
+        normal(closeBtn, "▾ HUD 숨기기")
+        exitBtn.text = "■ 주행 종료"
         exitBtn.background = pill(Color.TRANSPARENT, red)
         exitBtn.setTextColor(red)
     }

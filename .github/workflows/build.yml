@@ -37,7 +37,9 @@ jobs:
         run: gradle assembleDebug testDebugUnitTest --no-daemon --stacktrace
 
       - name: APK 이름 정리
-        run: cp app/build/outputs/apk/debug/app-debug.apk CarMode.apk
+        run: |
+          cp app/build/outputs/apk/debug/app-debug.apk CarMode.apk
+          mkdir -p ci-out && unzip -l CarMode.apk | grep -E "tflite|\.so$" > ci-out/apk-files.txt || true
 
       - uses: actions/upload-artifact@v4
         with:
