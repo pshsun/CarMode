@@ -38,6 +38,8 @@ object DriveState {
     @Volatile var camLimit = 0
 
     @Volatile var navText: String? = null
+    /** 남은 거리 · 도착 시간 */
+    @Volatile var navInfo: String? = null
     @Volatile var navTime = 0L
 
     @Volatile var batteryPct = -1

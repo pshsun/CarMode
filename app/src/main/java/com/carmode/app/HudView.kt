@@ -129,11 +129,13 @@ class HudView(c: Context) : View(c) {
             dest != null -> "▶ $dest"
             else -> "목적지 없음"
         }
-        singleLine(canvas, line, w * 0.04f, h * 0.81f, w * 0.92f, u * 0.075f, if (dest == null && nav == null) gray else main)
+        singleLine(canvas, line, w * 0.04f, h * 0.80f, w * 0.70f, u * 0.058f, if (dest == null && nav == null) gray else main, bold)
+        // 남은 거리 · 도착 시간 (티맵 알림에 있을 때)
+        val info = DriveState.navInfo?.takeIf { navAge < 30 * 60_000L }
+        if (info != null) singleLine(canvas, "   $info", w * 0.04f, h * 0.865f, w * 0.70f, u * 0.048f, dim(main, 0.75f), mono)
 
-        // ── MAX · AVG (이번 주행)
-        ring(canvas, w * 0.87f, h * 0.23f, u * 0.12f, DriveState.maxKmh.roundToInt(), "MAX")
-        ring(canvas, w * 0.87f, h * 0.52f, u * 0.12f, DriveState.avgKmh.roundToInt(), "AVG")
+        // ── 오른쪽 주행 패널: 원근 차선 + 내 차 + MAX·AVG
+        drawLanePanel(canvas, w, h, u, now, warn, blink)
 
         // ── 카메라 보기 (차선 인식 확인용)
         box.set(w * 0.03f, h * 0.27f, w * 0.27f, h * 0.70f)
@@ -141,8 +143,8 @@ class HudView(c: Context) : View(c) {
         if (DriveState.showPreview && pv != null) drawPreview(canvas, pv)
 
         // ── 아래 상태줄
-        val by = h * 0.94f
-        val bs = u * 0.06f
+        val by = h * 0.955f
+        val bs = u * 0.05f
         text(canvas, if (DriveState.gpsFix) "GPS:ON" else "GPS:--", w * 0.04f, by, bs, if (DriveState.gpsFix) main else gray, mono, Paint.Align.LEFT)
 
         if (DriveState.recording) {
@@ -154,23 +156,6 @@ class HudView(c: Context) : View(c) {
             text(canvas, "REC OFF", w * 0.20f, by, bs * 0.8f, gray, mono, Paint.Align.LEFT)
         }
 
-        // ── 차선: 오른쪽 MAX·AVG 양옆에 세로 차선으로 표시
-        if (DriveState.ldwActive) {
-            val lane = DriveState.lane
-            val lc = when {
-                warn && DriveState.laneWarnSide < 0 -> if (blink) red else ghost
-                lane.left != null -> green
-                else -> gray
-            }
-            val rc = when {
-                warn && DriveState.laneWarnSide > 0 -> if (blink) red else ghost
-                lane.right != null -> green
-                else -> gray
-            }
-            laneLine(canvas, w * 0.775f, h * 0.05f, h * 0.70f, u * 0.022f, lc)
-            laneLine(canvas, w * 0.965f, h * 0.05f, h * 0.70f, u * 0.022f, rc)
-        }
-
         if (DriveState.batteryPct >= 0) {
             val bt = (if (DriveState.charging) "+" else "") + "${DriveState.batteryPct}%  " +
                 String.format(Locale.US, "%.0f°C", DriveState.tempC)
@@ -179,7 +164,7 @@ class HudView(c: Context) : View(c) {
 
         // ── 알림 문구
         val note = DriveState.recError ?: DriveState.ldwNote
-        if (note != null) text(canvas, note, w * 0.04f, h * 0.875f, u * 0.042f, red, bold, Paint.Align.LEFT)
+        if (note != null) text(canvas, note, w * 0.04f, h * 0.30f, u * 0.04f, red, bold, Paint.Align.LEFT)
 
         if (now < DriveState.eventUntil) {
             text(canvas, "이벤트 영상 보관", w * 0.5f, h * 0.27f, u * 0.08f, red, bold, Paint.Align.CENTER)
@@ -249,35 +234,126 @@ class HudView(c: Context) : View(c) {
     }
 
     /** 한 줄로(왼쪽부터), 넘치면 … 으로 자름 */
-    private fun singleLine(c: Canvas, s: String, x: Float, y: Float, maxW: Float, size: Float, color: Int) {
+    private fun singleLine(c: Canvas, s: String, x: Float, y: Float, maxW: Float, size: Float, color: Int, tf: Typeface) {
         p.textSize = size
-        p.typeface = bold
+        p.typeface = tf
         var out = s
         val n = p.breakText(s, true, maxW, null)
         if (n < s.length) out = s.substring(0, (n - 1).coerceAtLeast(1)) + "…"
-        text(c, out, x, y, size, color, bold, Paint.Align.LEFT)
+        text(c, out, x, y, size, color, tf, Paint.Align.LEFT)
     }
 
-    /** 점선 세로 차선 */
-    private fun laneLine(c: Canvas, x: Float, top: Float, bottom: Float, thick: Float, color: Int) {
-        p.style = Paint.Style.FILL
-        p.color = color
-        val dash = (bottom - top) / 7f
-        var y = top
-        while (y < bottom) {
-            val y2 = minOf(y + dash * 0.62f, bottom)
-            c.drawRoundRect(RectF(x - thick / 2, y, x + thick / 2, y2), thick / 2, thick / 2, p)
-            y += dash
+    /**
+     * 오른쪽 패널: 위로 갈수록 좁아지는 차선(달리는 속도에 맞춰 점선이 흘러감),
+     * 아래에는 내 차(차선 안 위치를 따라 좌우로 움직임), 위에는 MAX·AVG.
+     */
+    private fun drawLanePanel(c: Canvas, w: Float, h: Float, u: Float, now: Long, warn: Boolean, blink: Boolean) {
+        val lane = DriveState.lane
+        val active = DriveState.ldwActive
+        val top = h * 0.05f
+        val bottom = h * 0.74f
+        val cx = w * 0.87f
+        val halfBottom = w * 0.092f   // 아래쪽 차선 반폭
+        val halfTop = w * 0.045f      // 위쪽 차선 반폭
+
+        fun laneX(side: Int, y: Float): Float {
+            val t = (y - top) / (bottom - top)  // 0 위 ~ 1 아래
+            return cx + side * (halfTop + (halfBottom - halfTop) * t)
         }
+
+        val lc = when {
+            !active -> ghost
+            warn && DriveState.laneWarnSide < 0 -> if (blink) red else ghost
+            lane.left != null -> main
+            else -> gray
+        }
+        val rc = when {
+            !active -> ghost
+            warn && DriveState.laneWarnSide > 0 -> if (blink) red else ghost
+            lane.right != null -> main
+            else -> gray
+        }
+
+        // 도로 바닥 (아주 옅은 사다리꼴)
+        p.style = Paint.Style.FILL
+        p.color = Color.rgb(18, 18, 18)
+        val road = android.graphics.Path()
+        road.moveTo(laneX(-1, top), top); road.lineTo(laneX(1, top), top)
+        road.lineTo(laneX(1, bottom), bottom); road.lineTo(laneX(-1, bottom), bottom); road.close()
+        c.drawPath(road, p)
+
+        // 흐르는 점선 차선
+        val dash = (bottom - top) / 6f
+        val speedPx = DriveState.speedKmh / 3.6f * (dash / 6f)  // 초당 이동 픽셀
+        val phase = ((now / 1000f) * speedPx) % dash
+        p.strokeCap = Paint.Cap.ROUND
+        for (side in intArrayOf(-1, 1)) {
+            p.color = if (side < 0) lc else rc
+            var y = top - dash + phase
+            while (y < bottom) {
+                val y1 = maxOf(y, top)
+                val y2 = minOf(y + dash * 0.55f, bottom)
+                if (y2 > y1) {
+                    val t1 = (y1 - top) / (bottom - top)
+                    val t2 = (y2 - top) / (bottom - top)
+                    p.style = Paint.Style.STROKE
+                    p.strokeWidth = u * (0.012f + 0.016f * (t1 + t2) / 2f)
+                    c.drawLine(laneX(side, y1), y1, laneX(side, y2), y2, p)
+                }
+                y += dash
+            }
+        }
+        p.strokeCap = Paint.Cap.BUTT
+
+        // MAX · AVG
+        val labelC = dim(main, 0.6f)
+        text(c, "MAX", cx, h * 0.115f, u * 0.04f, labelC, bold, Paint.Align.CENTER)
+        text(c, DriveState.maxKmh.roundToInt().toString(), cx, h * 0.215f, u * 0.095f, main, mono, Paint.Align.CENTER)
+        text(c, "AVG", cx, h * 0.285f, u * 0.04f, labelC, bold, Paint.Align.CENTER)
+        text(c, DriveState.avgKmh.roundToInt().toString(), cx, h * 0.385f, u * 0.095f, main, mono, Paint.Align.CENTER)
+
+        // 내 차: 차선 안 위치(offset)만큼 좌우로
+        val carY = h * 0.60f
+        val laneHalf = laneX(1, carY) - cx
+        val off = if (active) (DriveState.lane.offset ?: 0f).coerceIn(-0.6f, 0.6f) else 0f
+        val carX = cx + off * laneHalf * 2f
+        drawCar(c, carX, carY, laneHalf * 0.78f, h * 0.24f, if (warn) red else main)
     }
 
-    private fun ring(c: Canvas, cx: Float, cy: Float, r: Float, value: Int, label: String) {
+    /** 위에서 본 자동차 */
+    private fun drawCar(c: Canvas, x: Float, y: Float, cw: Float, ch: Float, col: Int) {
+        val l = x - cw / 2; val r = x + cw / 2
+        val t = y - ch / 2; val b = y + ch / 2
+        // 그림자
+        p.style = Paint.Style.FILL
+        p.color = Color.argb(120, 0, 0, 0)
+        c.drawRoundRect(RectF(l - cw * 0.06f, t + ch * 0.04f, r + cw * 0.06f, b + ch * 0.04f), cw * 0.4f, cw * 0.4f, p)
+        // 사이드미러
+        p.color = col
+        c.drawRoundRect(RectF(l - cw * 0.14f, t + ch * 0.30f, l + cw * 0.02f, t + ch * 0.37f), cw * 0.04f, cw * 0.04f, p)
+        c.drawRoundRect(RectF(r - cw * 0.02f, t + ch * 0.30f, r + cw * 0.14f, t + ch * 0.37f), cw * 0.04f, cw * 0.04f, p)
+        // 차체
+        p.color = dim(col, 0.35f)
+        c.drawRoundRect(RectF(l, t, r, b), cw * 0.38f, cw * 0.38f, p)
         p.style = Paint.Style.STROKE
-        p.strokeWidth = r * 0.07f
-        p.color = main
-        c.drawArc(RectF(cx - r, cy - r, cx + r, cy + r), 135f, 270f, false, p)
-        text(c, value.toString(), cx, cy + r * 0.2f, r * 0.62f, main, mono, Paint.Align.CENTER)
-        text(c, label, cx, cy + r * 0.95f, r * 0.32f, main, bold, Paint.Align.CENTER)
+        p.strokeWidth = cw * 0.06f
+        p.color = col
+        c.drawRoundRect(RectF(l, t, r, b), cw * 0.38f, cw * 0.38f, p)
+        // 앞유리 · 지붕 · 뒷유리
+        p.style = Paint.Style.FILL
+        p.color = Color.argb(230, Color.red(col), Color.green(col), Color.blue(col))
+        c.drawRoundRect(RectF(l + cw * 0.14f, t + ch * 0.22f, r - cw * 0.14f, t + ch * 0.40f), cw * 0.12f, cw * 0.12f, p)
+        p.color = dim(col, 0.55f)
+        c.drawRoundRect(RectF(l + cw * 0.18f, t + ch * 0.43f, r - cw * 0.18f, t + ch * 0.70f), cw * 0.1f, cw * 0.1f, p)
+        p.color = Color.argb(200, Color.red(col), Color.green(col), Color.blue(col))
+        c.drawRoundRect(RectF(l + cw * 0.18f, t + ch * 0.73f, r - cw * 0.18f, t + ch * 0.84f), cw * 0.08f, cw * 0.08f, p)
+        // 전조등 · 후미등
+        p.color = Color.WHITE
+        c.drawRoundRect(RectF(l + cw * 0.10f, t + ch * 0.03f, l + cw * 0.32f, t + ch * 0.08f), cw * 0.04f, cw * 0.04f, p)
+        c.drawRoundRect(RectF(r - cw * 0.32f, t + ch * 0.03f, r - cw * 0.10f, t + ch * 0.08f), cw * 0.04f, cw * 0.04f, p)
+        p.color = red
+        c.drawRoundRect(RectF(l + cw * 0.10f, b - ch * 0.07f, l + cw * 0.30f, b - ch * 0.03f), cw * 0.03f, cw * 0.03f, p)
+        c.drawRoundRect(RectF(r - cw * 0.30f, b - ch * 0.07f, r - cw * 0.10f, b - ch * 0.03f), cw * 0.03f, cw * 0.03f, p)
     }
 
     /** 카메라 보기: 흑백 영상 + 찾은 차선(초록) + 중앙선(노랑) */

@@ -44,7 +44,7 @@ class DriveActivity : Activity() {
                 return
             }
             hud.invalidate()
-            handler.postDelayed(this, 200)
+            handler.postDelayed(this, 100)
         }
     }
     private val hideBar = Runnable { bar.visibility = View.GONE }

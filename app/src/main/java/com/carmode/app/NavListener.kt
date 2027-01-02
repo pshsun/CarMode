@@ -62,6 +62,7 @@ class NavListener : NotificationListenerService() {
         val useful = all.filter { !isGeneric(it) }
         if (useful.isNotEmpty()) {
             DriveState.navText = pickDestination(useful)
+            DriveState.navInfo = pickInfo(useful)
             DriveState.navTime = System.currentTimeMillis()
         }
     }
@@ -79,6 +80,20 @@ class NavListener : NotificationListenerService() {
         return useful.first()
     }
 
+    /** 남은 거리·도착 시간: "도착/남은/잔여"가 든 글자, 없으면 km·시각·분 글자를 찾아 모음 */
+    private fun pickInfo(useful: List<String>): String? {
+        val route = listOf(">", "→", "▶", "➔")
+        val cand = useful.filter { t -> route.none { t.contains(it) } }
+        val direct = cand.filter { it.contains("도착") || it.contains("남은") || it.contains("잔여") }
+        if (direct.isNotEmpty()) return direct.distinct().joinToString(" · ").take(60)
+        val all = cand.joinToString(" ")
+        val km = Regex("""\d+(?:\.\d+)?\s?km""").find(all)?.value
+        val clock = Regex("""(오전|오후|AM|PM)\s?\d{1,2}:\d{2}""").find(all)?.value
+        val mins = Regex("""\d+\s?시간(\s?\d+\s?분)?|\d+\s?분""").find(all)?.value
+        val parts = listOfNotNull(km?.let { "남은 $it" }, mins?.let { "$it 남음" }, clock?.let { "$it 도착" })
+        return if (parts.isEmpty()) null else parts.joinToString(" · ")
+    }
+
     private fun collect(v: View, out: (CharSequence?) -> Unit) {
         if (v is TextView) {
             out(v.text)
@@ -88,6 +103,6 @@ class NavListener : NotificationListenerService() {
     }
 
     override fun onNotificationRemoved(sbn: StatusBarNotification) {
-        if (sbn.packageName == Prefs.navPkg(this)) DriveState.navText = null
+        if (sbn.packageName == Prefs.navPkg(this)) { DriveState.navText = null; DriveState.navInfo = null }
     }
 }
