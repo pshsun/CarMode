@@ -376,6 +376,10 @@ class MainActivity : Activity() {
             label("마지막으로 보낸 내용 (${time(id)}):", 14f, true)
             label(txt, 13f).setTextIsSelectable(true)
         }
+        toggle("티맵에서 목적지를 정하거나 바꾸면 태블릿으로 자동 전달", Prefs.bool(me, "fwd_nav_dest", true)) {
+            Prefs.putBool(me, "fwd_nav_dest", it)
+        }
+        label("알림 읽기 권한이 필요해요. 공유로 보낸 목적지(좌표 포함)가 더 정확해서, 공유 후 2분 안에는 자동 전달이 덮어쓰지 않아요.", 12f)
         addButton("테스트 목적지 보내기 (서울역)") {
             Relay.setPending(me, "서울역\n서울 용산구 한강대로 405\n37.5547, 126.9707")
             CarService.start(me, CarService.ACTION_REFRESH)
@@ -458,7 +462,18 @@ class MainActivity : Activity() {
         }
         label("직접 입력 ({name} {address} {lat} {lng} 사용 가능)", 13f)
         textField("경로 안내 주소 형식 (좌표 있을 때)", "route_tpl", Prefs.DEF_ROUTE, Prefs.DEF_ROUTE)
-        textField("검색 주소 형식 (좌표 없을 때)", "search_tpl", Prefs.DEF_SEARCH, Prefs.DEF_SEARCH)
+        label("이름만 온 목적지(폰 티맵에서 바꾼 목적지) 형식 찾기", 15f, true)
+        label("폰 티맵에서 목적지를 바꾸면 주소나 장소 이름만 와요. 아래 번호를 골라 '이름으로 시험'을 눌러, 티맵이 그 장소를 찾는 번호로 두세요.", 13f)
+        val sc = Prefs.SEARCH_CANDIDATES
+        radio(sc.mapIndexed { i, t -> "${i + 1}번  $t" }, sc.indexOf(Prefs.searchTpl(me))) {
+            Prefs.putStr(me, "search_tpl", sc[it])
+            root.post { build() }
+        }
+        addButton("'서울역' 이름으로 시험 (지금 고른 번호)") {
+            val d = Relay.Dest("서울역", null, null, null, null)
+            if (!Relay.openUri(me, Relay.fill(Prefs.searchTpl(me), d))) toast("이 형식은 티맵이 열지 못해요. 다른 번호를 골라 보세요.")
+        }
+        textField("검색 주소 형식 직접 입력 (좌표 없을 때)", "search_tpl", Prefs.DEF_SEARCH, Prefs.DEF_SEARCH)
 
         val last = Prefs.sp(me).getString("last_dest_text", null)
         if (last != null) {

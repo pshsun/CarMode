@@ -49,10 +49,11 @@ object Relay {
 
     // ---------- 폰 쪽 ----------
 
-    fun setPending(c: Context, text: String) {
+    fun setPending(c: Context, text: String, fromNav: Boolean = false) {
         Prefs.sp(c).edit()
             .putLong("pending_id", System.currentTimeMillis())
             .putString("pending_text", text)
+            .putBoolean("pending_from_nav", fromNav)
             .apply()
     }
 

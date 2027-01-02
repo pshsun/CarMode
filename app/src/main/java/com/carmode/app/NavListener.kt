@@ -92,11 +92,29 @@ class NavListener : NotificationListenerService() {
      * 티맵 길안내가 새로 시작되면(출발 > 목적지 알림이 처음 뜨면) 3초 뒤 HUD를 띄움.
      * 같은 길안내 중에는 다시 띄우지 않고, 목적지가 바뀌면 다시 띄움.
      */
+    private var fwdDest: String? = null
+
+    /**
+     * 폰(핫스팟) 역할: 티맵에서 목적지를 새로 정하거나 바꾸면 태블릿으로 자동 전달.
+     * 방금(2분 안) 공유로 보낸 목적지가 있으면 그것이 더 정확하므로 덮지 않음.
+     */
+    private fun maybeForward(dest: String) {
+        if (Prefs.role(this) != Prefs.ROLE_PHONE || !Prefs.bool(this, "fwd_nav_dest", true)) return
+        if (dest == fwdDest) return
+        fwdDest = dest
+        val sp = Prefs.sp(this)
+        val sharedRecently = !sp.getBoolean("pending_from_nav", false) &&
+            System.currentTimeMillis() - sp.getLong("pending_id", 0) < 2 * 60_000L
+        if (sharedRecently) return
+        Relay.setPending(this, dest, fromNav = true)
+    }
+
     private fun maybeOpenHud(useful: List<String>) {
-        if (!Prefs.bool(this, "hud_on_nav", true)) return
         val route = useful.any { t -> listOf(">", "→", "➔").any { t.contains(it) } }
         if (!route) return
         val dest = DriveState.navText ?: return
+        maybeForward(dest)
+        if (!Prefs.bool(this, "hud_on_nav", true)) return
         if (dest == hudDest) return
         hudDest = dest
         handler.postDelayed({
@@ -135,6 +153,7 @@ class NavListener : NotificationListenerService() {
             DriveState.navText = null
             DriveState.navInfo = null
             hudDest = null  // 길안내 끝 → 다음 길안내 때 다시 띄움
+            fwdDest = null
             if (!NavInfo.fromTablet) NavInfo.clear()
             handler.removeCallbacksAndMessages(null)
         }

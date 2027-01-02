@@ -22,6 +22,15 @@ object Prefs {
         "tmap://route?rGoName={name}&rGoX={lng}&rGoY={lat}&rSOpt=0",
         "geo:{lat},{lng}?q={lat},{lng}({name})",
     )
+
+    /** 좌표 없이 이름만 있을 때(티맵에서 바꾼 목적지) 쓰는 검색 형식 후보 */
+    val SEARCH_CANDIDATES = listOf(
+        "tmap://search?name={name}",
+        "tmap://search?keyword={name}",
+        "tmap://?search={name}",
+        "tmap://route?rGoName={name}",
+        "geo:0,0?q={name}",
+    )
     const val DEF_NAV = "com.skt.tmap.ku"
 
     fun sp(c: Context): SharedPreferences =

@@ -153,7 +153,7 @@ class CarService : Service() {
         handler.removeCallbacks(offRunnable)
         Prefs.setCarMode(this, false)
         updateNotif()
-        if (Prefs.role(this) != Prefs.ROLE_HUD) stopPoller()
+        if (Prefs.role(this) != Prefs.ROLE_HUD && Prefs.role(this) != Prefs.ROLE_TABLET) stopPoller()
         Actions.carOff(this)
     }
 
@@ -164,8 +164,8 @@ class CarService : Service() {
         } else {
             server?.stop(); server = null
         }
-        // 태블릿은 차량 모드일 때만, HUD 폰은 항상(목적지가 오면 HUD를 띄워야 하므로) 물어봄
-        if ((role == Prefs.ROLE_TABLET && Prefs.carMode(this)) || role == Prefs.ROLE_HUD) startPoller() else stopPoller()
+        // 태블릿·HUD 폰은 항상 물어봄 (와이파이가 없으면 그냥 쉼)
+        if (role == Prefs.ROLE_TABLET || role == Prefs.ROLE_HUD) startPoller() else stopPoller()
         updateNotif()
     }
 
