@@ -324,8 +324,22 @@ class MainActivity : Activity() {
 
     private fun receiveCard() {
         card("목적지 받기", "폰 핫스팟에 연결돼 있으면 3초마다 새 목적지를 받아 티맵으로 엶")
+        pillRow(pill("폰의 지금 목적지 다시 받기", Style.FILLED) {
+            toast("폰에 물어보는 중…")
+            Thread {
+                val r = Relay.poll(this)
+                runOnUiThread {
+                    when {
+                        !r.ok -> toast(r.error ?: "연결 실패")
+                        r.text == null -> toast("폰에 보낼 목적지가 없어요 (길안내 중이 아니거나 10분 지남)")
+                        else -> { Relay.handleIncoming(this, r.id, r.text, force = true); build() }
+                    }
+                }
+            }.start()
+        })
+        sub("태블릿이 늦게 켜져도 폰 티맵이 길안내 중이면 자동으로 지금 목적지를 받아요.")
         pillRow(
-            pill("폰 연결 확인", Style.FILLED) { checkConnection(false) },
+            pill("폰 연결 확인") { checkConnection(false) },
             pill("내비: " + appLabel(Prefs.navPkg(this))) { pickApp { Prefs.putStr(this, "nav_pkg", it); build() } },
         )
         val last = Prefs.sp(this).getString("last_dest_text", null)

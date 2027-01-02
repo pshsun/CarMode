@@ -205,9 +205,9 @@ object Relay {
         }
     }
 
-    fun handleIncoming(c: Context, id: Long, text: String) {
+    fun handleIncoming(c: Context, id: Long, text: String, force: Boolean = false) {
         val sp = Prefs.sp(c)
-        if (id <= sp.getLong("last_dest_id", 0)) return
+        if (!force && id <= sp.getLong("last_dest_id", 0)) return
         sp.edit().putLong("last_dest_id", id).putString("last_dest_text", text).apply()
         if (Prefs.role(c) == Prefs.ROLE_HUD) {
             openHud(c)
@@ -353,8 +353,12 @@ class RelayServer(private val ctx: Context) {
                 val sp = Prefs.sp(ctx)
                 val id = sp.getLong("pending_id", 0)
                 val text = sp.getString("pending_text", "") ?: ""
+                // 10분이 지나도 폰 티맵 길안내가 계속 중이면 계속 보내줌
+                // (태블릿이 늦게 켜져도 지금 목적지를 받을 수 있게). 길안내가 끝나면 10분 규칙만.
+                val age = System.currentTimeMillis() - id
+                val navOn = DriveState.navText != null
                 val fresh = id > 0 && text.isNotEmpty() &&
-                    System.currentTimeMillis() - id < Relay.MAX_AGE_MS
+                    (age < Relay.MAX_AGE_MS || (navOn && age < 12 * 3600_000L))
                 val resp = if (line.startsWith("GET") && fresh) {
                     val b64 = Base64.encodeToString(text.toByteArray(Charsets.UTF_8), Base64.NO_WRAP)
                     "DEST $id $b64\n"

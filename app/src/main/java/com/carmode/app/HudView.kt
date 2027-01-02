@@ -213,7 +213,7 @@ class HudView(c: Context) : View(c) {
                 p.color = red
                 canvas.drawRect(u * 0.015f, u * 0.015f, w - u * 0.015f, h - u * 0.015f, p)
             }
-            text(canvas, "▲ 앞차 주의", w * 0.45f, h * 0.27f, u * 0.10f, red, bold, Paint.Align.CENTER)
+            text(canvas, "▲ 앞차 주의", w * 0.30f, h * 0.27f, u * 0.10f, red, bold, Paint.Align.CENTER)
         } else if (warn) {
             if (blink) {
                 p.style = Paint.Style.STROKE
@@ -222,7 +222,7 @@ class HudView(c: Context) : View(c) {
                 canvas.drawRect(u * 0.015f, u * 0.015f, w - u * 0.015f, h - u * 0.015f, p)
             }
             val msg = if (DriveState.laneWarnSide < 0) "◀ 차선 이탈" else "차선 이탈 ▶"
-            text(canvas, msg, w * 0.5f, h * 0.27f, u * 0.10f, red, bold, Paint.Align.CENTER)
+            text(canvas, msg, w * 0.30f, h * 0.27f, u * 0.10f, red, bold, Paint.Align.CENTER)
         }
     }
 
