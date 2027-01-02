@@ -305,6 +305,11 @@ class HudView(c: Context) : View(c) {
         }
         p.strokeCap = Paint.Cap.BUTT
 
+        // 깜빡이 소리 감지 중: 초록 화살표 깜빡임 (차선경고 잠시 멈춤)
+        if (now < DriveState.turnSignalUntil) {
+            text(c, "◀  ▶", cx, h * 0.055f, u * 0.05f, if (blink) Color.rgb(60, 230, 110) else ghost, bold, Paint.Align.CENTER)
+        }
+
         // MAX · AVG
         val labelC = dim(main, 0.6f)
         text(c, "MAX", cx, h * 0.115f, u * 0.04f, labelC, bold, Paint.Align.CENTER)

@@ -218,7 +218,8 @@ class DriveActivity : Activity() {
             need.add(Manifest.permission.ACCESS_FINE_LOCATION)
             need.add(Manifest.permission.ACCESS_COARSE_LOCATION)
         }
-        if (Prefs.recAudio(this) && !DriveService.granted(this, Manifest.permission.RECORD_AUDIO)) {
+        val micWanted = Prefs.recAudio(this) || (Prefs.ldwEnabled(this) && Prefs.turnDetect(this))
+        if (micWanted && !DriveService.granted(this, Manifest.permission.RECORD_AUDIO)) {
             need.add(Manifest.permission.RECORD_AUDIO)
         }
         if (need.isEmpty()) startService() else requestPermissions(need.toTypedArray(), 10)

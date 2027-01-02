@@ -28,6 +28,9 @@ object DriveState {
     @Volatile var lane: LaneDetector.Result = LaneDetector.Result.NONE
     @Volatile var laneWarnUntil = 0L
     @Volatile var laneWarnSide = 0
+    /** 깜빡이 소리가 들린 뒤 이 시각까지는 차선경고를 하지 않음 */
+    @Volatile var turnSignalUntil = 0L
+    @Volatile var turnDetectOn = false
     @Volatile var showPreview = false
     @Volatile var preview: Bitmap? = null
 

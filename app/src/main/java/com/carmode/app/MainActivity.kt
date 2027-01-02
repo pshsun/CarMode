@@ -284,6 +284,25 @@ class MainActivity : Activity() {
         toggle("차선이탈 경고", Prefs.ldwEnabled(me)) { on -> Prefs.putBool(me, "ldw_enabled", on); DriveService.reload(me) }
         numberField("이 속도 이상일 때만 경고 (km/h)", "ldw_speed", 60)
         radio(listOf("둔감", "보통", "민감"), Prefs.int(me, "ldw_level", 1)) { Prefs.putInt(me, "ldw_level", it) }
+        toggle("깜빡이 소리가 들리면 경고 안 함 (마이크 사용)", Prefs.turnDetect(me)) { on ->
+            Prefs.putBool(me, "turn_detect", on)
+            if (on && !DriveService.granted(me, Manifest.permission.RECORD_AUDIO)) {
+                requestPermissions(arrayOf(Manifest.permission.RECORD_AUDIO), 5)
+            }
+            DriveService.reload(me)
+        }
+        if (Prefs.turnDetect(me)) {
+            label("깜빡이 소리 감도", 14f)
+            radio(listOf("낮음 (시끄러운 차)", "보통", "높음 (소리가 작은 차)"), Prefs.turnSens(me)) {
+                Prefs.putInt(me, "turn_sens", it)
+                DriveService.reload(me)
+            }
+            label(
+                "깜빡이 '딸깍' 소리가 일정하게 반복되면 차선경고를 멈추고, HUD 오른쪽 위에 초록 ◀ ▶가 깜빡여요. " +
+                    "소리가 그친 뒤 2.5초 동안도 경고하지 않아요. 음악이 크거나 블랙박스 '소리도 녹음'을 켜면 잘 못 들을 수 있어요.",
+                13f,
+            )
+        }
         numberField("중앙 보정 (%, − 왼쪽 / + 오른쪽)", "ldw_center", 0, signed = true)
         label(
             "HUD 화면을 누르고 '카메라 보기'를 켜면 인식 중인 영상이 왼쪽에 보여요. 똑바로 달릴 때 노란 중앙선이 " +

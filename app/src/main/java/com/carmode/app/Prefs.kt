@@ -63,6 +63,10 @@ object Prefs {
     fun ldwSpeed(c: Context) = int(c, "ldw_speed", 60).coerceIn(0, 200)
     fun ldwThreshold(c: Context) = when (int(c, "ldw_level", 1)) { 0 -> 0.42f; 2 -> 0.28f; else -> 0.35f }
 
+    /** 깜빡이 소리 감지 (마이크) */
+    fun turnDetect(c: Context) = bool(c, "turn_detect", true)
+    fun turnSens(c: Context) = int(c, "turn_sens", 1)
+
     fun launchApps(c: Context): MutableList<String> =
         str(c, "launch_apps", "").split(",").filter { it.isNotBlank() }.toMutableList()
 

@@ -113,6 +113,22 @@ class DriveService : LifecycleService() {
     private var segStartedAt = 0L
     private var failCount = 0
     private var pendingRebind = false
+    private var turnDetector: TurnSignalDetector? = null
+
+    private fun wantTurnDetect() = Prefs.ldwEnabled(this) && Prefs.turnDetect(this)
+
+    /** 깜빡이 소리 감지 켜기/끄기 (설정에 맞춤) */
+    private fun syncTurnDetector() {
+        val want = active && wantTurnDetect() && granted(this, Manifest.permission.RECORD_AUDIO)
+        if (want && turnDetector == null) {
+            val d = TurnSignalDetector(Prefs.turnSens(this))
+            if (d.start()) turnDetector = d
+        } else if (!want && turnDetector != null) {
+            turnDetector?.stop()
+            turnDetector = null
+        }
+        DriveState.turnDetectOn = turnDetector != null
+    }
     private val segRunnable = Runnable { recording?.stop() }
 
     // 차선
@@ -156,6 +172,7 @@ class DriveService : LifecycleService() {
         startSensors()
         startLocation()
         startCameraIfAllowed()
+        syncTurnDetector()
         handler.post(gpsWatch)
     }
 
@@ -170,6 +187,7 @@ class DriveService : LifecycleService() {
                 startFg()
                 startLocation()
                 startCameraIfAllowed()
+                syncTurnDetector()
             }
         }
         return START_NOT_STICKY
@@ -180,7 +198,7 @@ class DriveService : LifecycleService() {
     private fun startFg(): Boolean {
         val cam = granted(this, Manifest.permission.CAMERA)
         val loc = granted(this, Manifest.permission.ACCESS_FINE_LOCATION)
-        val mic = Prefs.recAudio(this) && granted(this, Manifest.permission.RECORD_AUDIO)
+        val mic = (Prefs.recAudio(this) || wantTurnDetect()) && granted(this, Manifest.permission.RECORD_AUDIO)
         val n = buildNotif()
         return try {
             if (Build.VERSION.SDK_INT >= 30) {
@@ -447,6 +465,9 @@ class DriveService : LifecycleService() {
     /** 설정이 바뀌면 녹화 파일을 마무리한 뒤 카메라를 다시 연결 */
     private fun reloadCamera() {
         if (!active) return
+        turnDetector?.stop(); turnDetector = null
+        startFg()
+        syncTurnDetector()
         handler.removeCallbacks(segRunnable)
         val r = recording
         if (r != null) {
@@ -579,7 +600,8 @@ class DriveService : LifecycleService() {
     }
 
     private fun onLane(r: LaneDetector.Result) {
-        if (r.departure == 0 || DriveState.speedKmh < Prefs.ldwSpeed(this)) {
+        val signaling = System.currentTimeMillis() < DriveState.turnSignalUntil
+        if (r.departure == 0 || signaling || DriveState.speedKmh < Prefs.ldwSpeed(this)) {
             departStreak = 0
             return
         }
@@ -620,6 +642,8 @@ class DriveService : LifecycleService() {
         try { getSystemService(LocationManager::class.java)?.removeUpdates(locListener) } catch (_: Exception) { }
         try { getSystemService(SensorManager::class.java)?.unregisterListener(sensorListener) } catch (_: Exception) { }
         try { unregisterReceiver(batteryReceiver) } catch (_: Exception) { }
+        turnDetector?.stop(); turnDetector = null
+        DriveState.turnDetectOn = false
         tone?.release()
         DriveState.saveTrip(this)
         DriveState.recording = false
