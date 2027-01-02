@@ -143,24 +143,49 @@ class HudView(c: Context) : View(c) {
         val pv = DriveState.preview
         if (DriveState.showPreview && pv != null) drawPreview(canvas, pv)
 
-        // ── 아래 상태줄
+        // ── 아래 상태줄: ● GPS   ● REC   ▭ 38%   36°
         val by = h * 0.955f
-        val bs = u * 0.05f
-        text(canvas, if (DriveState.gpsFix) "GPS:ON" else "GPS:--", w * 0.04f, by, bs, if (DriveState.gpsFix) main else gray, mono, Paint.Align.LEFT)
-
-        if (DriveState.recording) {
+        val bs = u * 0.045f
+        val labelC = dim(main, 0.65f)
+        var x = w * 0.04f
+        fun dot(col: Int) {
             p.style = Paint.Style.FILL
-            p.color = if (blink) red else dim(red)
-            canvas.drawCircle(w * 0.21f, by - bs * 0.35f, bs * 0.3f, p)
-            text(canvas, "REC", w * 0.23f, by, bs, red, mono, Paint.Align.LEFT)
-        } else if (Prefs.recEnabled(context).not()) {
-            text(canvas, "REC OFF", w * 0.20f, by, bs * 0.8f, gray, mono, Paint.Align.LEFT)
+            p.color = col
+            canvas.drawCircle(x + bs * 0.3f, by - bs * 0.36f, bs * 0.3f, p)
+            x += bs * 0.9f
         }
-
+        fun word(s: String, col: Int) {
+            text(canvas, s, x, by, bs, col, bold, Paint.Align.LEFT)
+            p.textSize = bs; p.typeface = bold
+            x += p.measureText(s) + bs * 1.6f
+        }
+        dot(if (DriveState.gpsFix) Color.rgb(61, 220, 132) else gray)
+        word("GPS", if (DriveState.gpsFix) labelC else gray)
+        when {
+            DriveState.recording -> { dot(if (blink) red else dim(red, 0.35f)); word("REC", red) }
+            !Prefs.recEnabled(context) -> { dot(gray); word("REC OFF", gray) }
+        }
         if (DriveState.batteryPct >= 0) {
-            val bt = (if (DriveState.charging) "+" else "") + "${DriveState.batteryPct}%  " +
-                String.format(Locale.US, "%.0f°C", DriveState.tempC)
-            text(canvas, bt, w * 0.62f, by, bs, if (DriveState.tempC >= 45f) red else main, mono, Paint.Align.CENTER)
+            // 배터리 모양
+            val bw = bs * 1.7f; val bh = bs * 0.85f
+            val top = by - bs * 0.8f
+            p.style = Paint.Style.STROKE
+            p.strokeWidth = bs * 0.1f
+            p.color = labelC
+            canvas.drawRoundRect(RectF(x, top, x + bw, top + bh), bs * 0.15f, bs * 0.15f, p)
+            p.style = Paint.Style.FILL
+            canvas.drawRect(x + bw, top + bh * 0.3f, x + bw + bs * 0.12f, top + bh * 0.7f, p)
+            val lv = DriveState.batteryPct.coerceIn(0, 100) / 100f
+            p.color = when {
+                DriveState.charging -> Color.rgb(61, 220, 132)
+                lv < 0.2f -> red
+                else -> main
+            }
+            canvas.drawRoundRect(RectF(x + bs * 0.12f, top + bs * 0.12f, x + bs * 0.12f + (bw - bs * 0.24f) * lv, top + bh - bs * 0.12f), bs * 0.08f, bs * 0.08f, p)
+            x += bw + bs * 0.5f
+            word("${DriveState.batteryPct}%", labelC)
+            val hot = DriveState.tempC >= 45f
+            word(String.format(Locale.US, "%.0f°", DriveState.tempC), if (hot) red else labelC)
         }
 
         // ── 알림 문구
